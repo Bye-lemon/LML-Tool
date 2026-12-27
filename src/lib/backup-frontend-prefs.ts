@@ -8,7 +8,7 @@ export const BACKUP_FRONTEND_PREF_KEYS = [
   "lml-tool-enabled-tools",
   "lml-pinned-tools",
   "lml-always-show-table-actions",
-  "lml-tool-theme",
+  THEME_KEY,
   "lml-windows-accent",
   "lml-tool-todo-inbox",
   "doc-lint-disabled-rules",

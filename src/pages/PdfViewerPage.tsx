@@ -1,5 +1,6 @@
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The loaded PDF canvas region needs keyboard scrolling. */
 import { FileDropzone } from "@/components/ui/file-dropzone";
+import { resolvePath } from "@/lib/base64";
 /// <reference types="vite/client" />
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { readPdfPathBytes, pickPdfFile, consumeStartupPdf, revealPdfInExplorer } from "@/lib/pdf-api";
@@ -77,12 +78,6 @@ function getAnnotationProperties(annotation: Record<string, unknown> | null | un
     }
   }
   return o;
-}
-
-function resolvePath(pathOrRef: string | { path?: string } | null | undefined): string {
-  if (typeof pathOrRef === "string") return pathOrRef;
-  if (pathOrRef && typeof pathOrRef === "object" && pathOrRef.path != null) return String(pathOrRef.path);
-  return String(pathOrRef ?? "");
 }
 
 export default function PdfViewerPage() {

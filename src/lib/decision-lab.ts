@@ -1,5 +1,7 @@
 import { createStore, useSelector } from "@tanstack/react-store";
-import { invokeModelToolchain } from "./model-toolchain-command";
+import { wrapSpecta } from "@/lib/command-error";
+import { commands as spectaCommands, type Value } from "@/lib/generated/specta-bindings";
+import { requireModelToolchainDesktop } from "./model-toolchain-command";
 import { writeCriteriaForm, type CriteriaForm } from "./decision-criteria";
 import { buildStateFields, newStateField, type DecisionStateField } from "./decision-state";
 
@@ -399,13 +401,16 @@ function createDecisionLab(protocol: "systemone" | "openai") {
       const record: DecisionRun = { id: crypto.randomUUID(), createdAt: Date.now(), draft, payload };
       set({ busy: true, error: null });
       try {
-        record.response = await invokeModelToolchain<DecisionResponse>("run_decision_experiment", {
-          endpoint: draft.endpoint.trim(),
-          apiKey: get().apiKey,
-          payload,
-          timeoutSeconds: draft.timeoutSeconds,
-          ...(draft.protocol !== "openai" ? { longContext: draft.longContext ?? false } : {}),
-        });
+        record.response = (await (requireModelToolchainDesktop(),
+        wrapSpecta(
+          spectaCommands.runDecisionExperiment(
+            draft.endpoint.trim(),
+            get().apiKey,
+            payload as Value,
+            draft.timeoutSeconds,
+            draft.protocol !== "openai" ? (draft.longContext ?? false) : null,
+          ),
+        ))) as DecisionResponse;
       } catch (e) {
         record.error = e instanceof Error ? e.message : String(e);
       }

@@ -7,7 +7,7 @@ import { getRouteTitle } from "@/lib/routes";
 import { TaskCenter } from "@/components/layout/TaskCenter";
 import { TodoInbox } from "@/components/layout/TodoInbox";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { listen } from "@tauri-apps/api/event";
+import { bindAsyncUnlisten, listenSafe } from "@/lib/tauri-events";
 import { ShellIcon } from "@/components/ui/shell-icon";
 import { cn } from "@/lib/utils";
 import { isTauriRuntime } from "@/lib/tools";
@@ -109,19 +109,14 @@ export function TitleBar() {
 
   useEffect(() => {
     if (!tauri) return;
-    let disposed = false;
-    const listener = listen<{ hovered: boolean; pressed: boolean }>("windows-caption-state", ({ payload }) => {
-      if (!disposed) setCaptionState(payload);
-    });
-    void listener
-      .then(() => {
-        if (!disposed) return installWindowChrome();
-      })
-      .catch((error) => console.warn("Native caption integration unavailable", error));
-    return () => {
-      disposed = true;
-      void listener.then((off) => off());
-    };
+    return listenSafe<{ hovered: boolean; pressed: boolean }>(
+      "windows-caption-state",
+      ({ payload }) => setCaptionState(payload),
+      {
+        onReady: () => installWindowChrome(),
+        onError: (error) => console.warn("Native caption integration unavailable", error),
+      },
+    );
   }, [tauri]);
 
   useEffect(() => {
@@ -129,12 +124,14 @@ export function TitleBar() {
     document.documentElement.dataset.immersiveTitlebar = "";
     void syncMaximized();
     const win = getCurrentWindow();
-    const unlistenPromise = win.onResized(() => {
-      void syncMaximized();
-    });
+    const stop = bindAsyncUnlisten(
+      win.onResized(() => {
+        void syncMaximized();
+      }),
+    );
     return () => {
       delete document.documentElement.dataset.immersiveTitlebar;
-      void unlistenPromise.then((unlisten) => unlisten());
+      stop();
     };
   }, [tauri, syncMaximized]);
 

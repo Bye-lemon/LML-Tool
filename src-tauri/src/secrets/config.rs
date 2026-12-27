@@ -29,9 +29,28 @@ fn fields(root: &Value) -> Vec<(String, Vec<String>, &'static str)> {
             }
         }
     }
-    for (section, field) in [("llm", "api_key"), ("general", "mcp_auth_token")] {
+    for (section, field) in [
+        ("llm", "api_key"),
+        ("general", "mcp_auth_token"),
+        ("voice_service", "api_key"),
+    ] {
         if root.get(section).and_then(Value::as_table).is_some() {
             out.push((format!("{section}/{field}"), vec![section.into()], field));
+        }
+    }
+    if let Some(services) = root
+        .get("llm")
+        .and_then(|v| v.get("services"))
+        .and_then(Value::as_table)
+    {
+        for (id, service) in services {
+            if service.is_table() {
+                out.push((
+                    format!("llm/services/{id}/api_key"),
+                    vec!["llm".into(), "services".into(), id.clone()],
+                    "api_key",
+                ));
+            }
         }
     }
     if let Some(services) = root

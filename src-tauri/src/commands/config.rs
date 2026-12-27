@@ -4,6 +4,7 @@ use serde_json::json;
 
 use crate::audit::{audit_command_err, audit_command_ok, audit_log};
 use crate::dto::ConfigSampleDto;
+use crate::error::AppError;
 use crate::paths::config_dir;
 use crate::unified_config::{self, CONFIG_FILE_NAME};
 
@@ -21,14 +22,14 @@ pub fn get_config_dir() -> String {
 }
 
 #[tauri::command]
-pub fn init_config_dir() -> Result<String, String> {
+pub fn init_config_dir() -> Result<String, AppError> {
     let dir = config_dir();
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir)?;
     let path = unified_config::config_path();
     let mut created = Vec::new();
     if !path.exists() {
         let content = unified_config::default_config_content();
-        unified_config::write_full(&content)?;
+        unified_config::write_full(&content).map_err(AppError::Io)?;
         created.push(CONFIG_FILE_NAME.to_string());
     }
     let msg = if created.is_empty() {
@@ -48,7 +49,7 @@ pub fn init_config_dir() -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn list_config_files() -> Result<Vec<String>, String> {
+pub fn list_config_files() -> Result<Vec<String>, AppError> {
     Ok(unified_config::SECTION_VIRTUAL_FILES
         .iter()
         .map(|s| s.to_string())
@@ -56,26 +57,26 @@ pub fn list_config_files() -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
-pub fn read_config_file(name: String) -> Result<String, String> {
-    allowed_config_name(&name)?;
-    let content = unified_config::read_section(&name)?;
+pub fn read_config_file(name: String) -> Result<String, AppError> {
+    allowed_config_name(&name).map_err(AppError::InvalidInput)?;
+    let content = unified_config::read_section(&name).map_err(AppError::Io)?;
     // Keep the Raw editor available to repair malformed TOML. Valid whole-file
     // views include the settings that previously lived in standalone JSON files.
     if name == CONFIG_FILE_NAME && content.parse::<toml::Value>().is_ok() {
-        unified_config::migrate_application_settings()?;
-        return unified_config::read_section(&name);
+        unified_config::migrate_application_settings().map_err(AppError::Io)?;
+        return unified_config::read_section(&name).map_err(AppError::Io);
     }
     Ok(content)
 }
 
 #[tauri::command]
-pub fn write_config_file(name: String, content: String) -> Result<(), String> {
-    allowed_config_name(&name)?;
+pub fn write_config_file(name: String, content: String) -> Result<(), AppError> {
+    allowed_config_name(&name).map_err(AppError::InvalidInput)?;
     let path = unified_config::config_path();
     let parent = path
         .parent()
-        .ok_or_else(|| "配置文件路径缺少父目录".to_string())?;
-    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        .ok_or_else(|| AppError::InvalidInput("配置文件路径缺少父目录".to_string()))?;
+    std::fs::create_dir_all(parent)?;
     let res = unified_config::write_section(&name, &content);
     match &res {
         Ok(()) => audit_command_ok(
@@ -94,11 +95,11 @@ pub fn write_config_file(name: String, content: String) -> Result<(), String> {
             err,
         ),
     }
-    res
+    res.map_err(AppError::InvalidInput)
 }
 
 #[tauri::command]
-pub fn list_config_samples() -> Result<Vec<ConfigSampleDto>, String> {
+pub fn list_config_samples() -> Result<Vec<ConfigSampleDto>, AppError> {
     Ok(vec![
         ConfigSampleDto {
             id: "network-full".to_string(),
@@ -156,5 +157,5 @@ pub fn cli_config_dir() -> PathBuf {
 }
 
 pub fn cli_init_config_dir() -> Result<String, String> {
-    init_config_dir()
+    init_config_dir().map_err(String::from)
 }

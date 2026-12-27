@@ -265,7 +265,7 @@ it("cancels the matching background job and retains a partial report", async () 
     await api.startTokenizerBenchmark(request);
     await api.cancelTokenizerBenchmark();
   });
-  expect(mocks.invoke).toHaveBeenCalledWith("nlp_benchmark_cancel", { id: 9 });
+  expect(mocks.invoke).toHaveBeenCalledWith("nlp_benchmark_cancel", { id: 9 }, undefined);
   expect(hook.result.current.report?.cancelled).toBe(true);
   expect(hook.result.current.busy).toBe(false);
 });

@@ -19,19 +19,24 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   saveLlm: vi.fn(),
   sync: vi.fn(),
-  llm: { base_url: "https://example.com/v1", api_key: "", model: "test-model" },
+  llmRegistry: {
+    active: "default",
+    services: {
+      default: { label: "默认模型", base_url: "https://example.com/v1", api_key: "", model: "test-model" },
+    },
+  },
 }));
 vi.mock("@/components/theme-provider", () => ({ useAppTheme: () => ({ setThemeMode: vi.fn() }) }));
 vi.mock("@/app/page-agent", () => ({ disposeHomePageAgent: vi.fn() }));
 vi.mock("@/hooks/useQueries", () => ({
   useGeneralSettingsQuery: () => ({ data: mocks.general }),
-  useLlmSettingsQuery: () => ({ data: mocks.llm }),
+  useLlmRegistryQuery: () => ({ data: mocks.llmRegistry }),
 }));
 vi.mock("@/hooks/useMutations", () => ({
   useUpdateGeneralSettingsMutation: () => ({ mutateAsync: mocks.save, isPending: false }),
   useSyncAutostartMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useSyncWebstackMutation: () => ({ mutateAsync: mocks.sync, isPending: false }),
-  useSaveLlmSettingsMutation: () => ({ mutateAsync: mocks.saveLlm, isPending: false }),
+  useSaveLlmRegistryMutation: () => ({ mutateAsync: mocks.saveLlm, isPending: false }),
   useLlmTestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock("@/lib/tauri-commands", () => ({ getGeneralSettings: mocks.read }));
@@ -109,7 +114,14 @@ it("saves the automation model without writing general settings", async () => {
   await userEvent.clear(screen.getByLabelText("模型"));
   await userEvent.type(screen.getByLabelText("模型"), "new-model");
   await userEvent.click(screen.getByRole("button", { name: "保存模型配置" }));
-  await waitFor(() => expect(mocks.saveLlm).toHaveBeenCalledWith({ ...mocks.llm, model: "new-model" }));
+  await waitFor(() =>
+    expect(mocks.saveLlm).toHaveBeenCalledWith({
+      active: "default",
+      services: {
+        default: { ...mocks.llmRegistry.services.default, model: "new-model" },
+      },
+    }),
+  );
   expect(screen.getByLabelText("模型")).toHaveValue("new-model");
   expect(mocks.save).not.toHaveBeenCalled();
   expect(mocks.read).not.toHaveBeenCalled();

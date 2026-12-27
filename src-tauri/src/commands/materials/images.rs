@@ -9,10 +9,10 @@ use std::{
     collections::{HashMap, HashSet},
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
-    sync::{atomic::AtomicBool, Arc, Mutex, OnceLock},
+    sync::{atomic::AtomicBool, Arc, Mutex},
     time::{Duration, Instant},
 };
-use tauri::ipc::Channel;
+use tauri::{ipc::Channel, State};
 use tauri_plugin_dialog::DialogExt;
 
 const API: &str = "https://api.unsplash.com/";
@@ -33,7 +33,9 @@ struct CachedSearch {
     limit: Option<u32>,
 }
 type Cache = HashMap<String, CachedSearch>;
-static SEARCH_CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
+
+#[derive(Default)]
+pub struct MaterialImageSearchCache(Mutex<Cache>);
 
 fn valid_id(id: &str) -> bool {
     (6..=100).contains(&id.len())
@@ -62,30 +64,56 @@ fn access_key() -> Result<String, String> {
     Ok(key)
 }
 
-fn clear_cache() -> Result<(), String> {
-    if let Some(cache) = SEARCH_CACHE.get() {
-        cache.lock().map_err(|_| "图片搜索缓存锁失败")?.clear();
-    }
+fn clear_cache(cache: &Mutex<Cache>) -> Result<(), String> {
+    cache.lock().map_err(|_| "图片搜索缓存锁失败")?.clear();
     Ok(())
 }
 
 #[tauri::command]
-pub fn materials_images_source_status() -> Result<bool, String> {
+pub fn materials_images_source_status() -> Result<bool, crate::error::AppError> {
+    materials_images_source_status_cmd_inner().map_err(crate::error::AppError::Network)
+}
+fn materials_images_source_status_cmd_inner() -> Result<bool, String> {
     Ok(crate::secrets::get_checked(CREDENTIAL)?.is_some())
 }
 
 #[tauri::command]
-pub fn materials_images_set_access_key(access_key: String) -> Result<(), String> {
+pub fn materials_images_set_access_key(
+    cache: State<'_, MaterialImageSearchCache>,
+    access_key: String,
+) -> Result<(), crate::error::AppError> {
+    materials_images_set_access_key_cmd_inner(cache, access_key)
+        .map_err(crate::error::AppError::Network)
+}
+fn materials_images_set_access_key_cmd_inner(
+    cache: State<'_, MaterialImageSearchCache>,
+    access_key: String,
+) -> Result<(), String> {
+    set_access_key_inner(&cache.0, access_key)
+}
+
+fn set_access_key_inner(cache: &Mutex<Cache>, access_key: String) -> Result<(), String> {
     let key = access_key.trim();
     validate_key(key)?;
     crate::secrets::set(CREDENTIAL, key)?;
-    clear_cache()
+    clear_cache(cache)
 }
 
 #[tauri::command]
-pub fn materials_images_remove_access_key() -> Result<(), String> {
+pub fn materials_images_remove_access_key(
+    cache: State<'_, MaterialImageSearchCache>,
+) -> Result<(), crate::error::AppError> {
+    materials_images_remove_access_key_cmd_inner(cache).map_err(crate::error::AppError::Network)
+}
+fn materials_images_remove_access_key_cmd_inner(
+    cache: State<'_, MaterialImageSearchCache>,
+) -> Result<(), String> {
+    remove_access_key_inner(&cache.0)
+}
+
+fn remove_access_key_inner(cache: &Mutex<Cache>) -> Result<(), String> {
     crate::secrets::delete(CREDENTIAL)?;
-    clear_cache()
+    clear_cache(cache)
 }
 
 fn public_url(raw: &str) -> Result<Url, String> {
@@ -432,17 +460,28 @@ fn filter_results(
 
 #[tauri::command]
 pub async fn materials_images_search(
+    cache: State<'_, MaterialImageSearchCache>,
+    id: String,
+    request: MaterialImageSearchRequest,
+) -> Result<MaterialImageSearchResult, crate::error::AppError> {
+    materials_images_search_cmd_inner(cache, id, request)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn materials_images_search_cmd_inner(
+    cache: State<'_, MaterialImageSearchCache>,
     id: String,
     request: MaterialImageSearchRequest,
 ) -> Result<MaterialImageSearchResult, String> {
     let (_job, cancel) = reserve(&id)?;
     let activity = begin_transfer("图片素材", cancel_hook(&cancel));
     activity.detail(format!("搜索 {}", request.query.trim()));
-    let outcome = search_images(request, cancel.clone(), &activity).await;
+    let outcome = search_images(&cache.0, request, cancel.clone(), &activity).await;
     finish_transfer(activity, outcome.as_ref().err(), &cancel);
     outcome
 }
 async fn search_images(
+    cache: &Mutex<Cache>,
     request: MaterialImageSearchRequest,
     cancel: Arc<AtomicBool>,
     activity: &TransferHandle,
@@ -451,7 +490,6 @@ async fn search_images(
     let (url, query) = search_url(&request)?;
     let key = access_key()?;
     let cache_key = format!("{}:{}", digest(key.as_bytes()), url);
-    let cache = SEARCH_CACHE.get_or_init(Default::default);
     let hit = {
         let mut entries = cache.lock().map_err(|_| "图片搜索缓存锁失败")?;
         entries.retain(|_, item| item.created.elapsed() < CACHE_TTL);
@@ -859,6 +897,16 @@ async fn export_archive(
 
 #[tauri::command]
 pub async fn materials_images_export(
+    app: tauri::AppHandle,
+    id: String,
+    request: MaterialImageExportRequest,
+    output: Channel<MaterialImageProgress>,
+) -> Result<Option<MaterialExportResult>, crate::error::AppError> {
+    materials_images_export_cmd_inner(app, id, request, output)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn materials_images_export_cmd_inner(
     app: tauri::AppHandle,
     id: String,
     request: MaterialImageExportRequest,

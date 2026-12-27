@@ -60,7 +60,7 @@ mod job {
         fn ResumeThread(thread: *mut c_void) -> u32;
     }
     pub struct Job(*mut c_void);
-    // A kernel job handle has no thread affinity; ownership remains exclusive.
+    // SAFETY: A kernel job handle has no thread affinity; ownership remains exclusive.
     unsafe impl Send for Job {}
     impl Job {
         pub fn attach(child: &std::process::Child) -> std::io::Result<Self> {
@@ -398,6 +398,7 @@ mod tests {
         };
         // Check the descendant directly rather than assuming a fixed startup
         // duration and waiting for a later write. An exited PID may be gone.
+        // SAFETY: `OpenProcess` takes scalar flags/PID and the returned handle is closed before the test returns.
         unsafe {
             match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
                 Ok(handle) => {

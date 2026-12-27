@@ -1,4 +1,5 @@
-import { invokeCommand } from "./command-error";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta } from "@/lib/command-error";
 
 export interface GithubFavorite {
   owner: string;
@@ -21,46 +22,35 @@ export function hasGithubUpdate(favorite: Pick<GithubFavorite, "baseline" | "lat
   return Boolean(!favorite.error && favorite.baseline && favorite.latest && favorite.baseline !== favorite.latest);
 }
 
-export const githubFavorites = () => invokeCommand<GithubFavorite[]>("github_favorites");
+export const githubFavorites = (): Promise<GithubFavorite[]> =>
+  wrapSpecta(spectaCommands.githubFavorites()) as Promise<GithubFavorite[]>;
 
 export const githubFavoriteAdd = (
   owner: string,
   repo: string,
   options?: { note?: string | null; includePrerelease?: boolean },
 ) =>
-  invokeCommand<GithubFavorite[]>("github_favorite_add", {
-    owner,
-    repo,
-    note: options?.note ?? null,
-    includePrerelease: options?.includePrerelease ?? false,
-  });
+  wrapSpecta(
+    spectaCommands.githubFavoriteAdd(owner, repo, options?.note ?? null, options?.includePrerelease ?? false),
+  ) as Promise<GithubFavorite[]>;
 
-export const githubFavoriteCheck = (favorite: Pick<GithubFavorite, "owner" | "repo">) =>
-  invokeCommand<GithubFavorite[]>("github_favorite_check", {
-    owner: favorite.owner,
-    repo: favorite.repo,
-  });
+export const githubFavoriteCheck = (favorite: Pick<GithubFavorite, "owner" | "repo">): Promise<GithubFavorite[]> =>
+  wrapSpecta(spectaCommands.githubFavoriteCheck(favorite.owner, favorite.repo)) as Promise<GithubFavorite[]>;
 
 export const githubFavoriteUpdate = (
   favorite: Pick<GithubFavorite, "owner" | "repo">,
   patch: { note: string | null; includePrerelease: boolean },
-) =>
-  invokeCommand<GithubFavorite[]>("github_favorite_update", {
-    owner: favorite.owner,
-    repo: favorite.repo,
-    note: patch.note,
-    includePrerelease: patch.includePrerelease,
-  });
+): Promise<GithubFavorite[]> =>
+  wrapSpecta(
+    spectaCommands.githubFavoriteUpdate(favorite.owner, favorite.repo, patch.note, patch.includePrerelease),
+  ) as Promise<GithubFavorite[]>;
 
-export const githubFavoriteAck = (favorite: Pick<GithubFavorite, "owner" | "repo" | "latest">) =>
-  invokeCommand<GithubFavorite[]>("github_favorite_ack", {
-    owner: favorite.owner,
-    repo: favorite.repo,
-    expectedTag: favorite.latest,
-  });
+export const githubFavoriteAck = (
+  favorite: Pick<GithubFavorite, "owner" | "repo" | "latest">,
+): Promise<GithubFavorite[]> =>
+  wrapSpecta(spectaCommands.githubFavoriteAck(favorite.owner, favorite.repo, favorite.latest ?? "")) as Promise<
+    GithubFavorite[]
+  >;
 
-export const githubFavoriteRemove = (favorite: Pick<GithubFavorite, "owner" | "repo">) =>
-  invokeCommand<GithubFavorite[]>("github_favorite_remove", {
-    owner: favorite.owner,
-    repo: favorite.repo,
-  });
+export const githubFavoriteRemove = (favorite: Pick<GithubFavorite, "owner" | "repo">): Promise<GithubFavorite[]> =>
+  wrapSpecta(spectaCommands.githubFavoriteRemove(favorite.owner, favorite.repo)) as Promise<GithubFavorite[]>;

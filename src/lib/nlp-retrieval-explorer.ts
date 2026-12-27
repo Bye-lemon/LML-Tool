@@ -1,7 +1,8 @@
 import { Channel } from "@tauri-apps/api/core";
-import { invokeCommand } from "./command-error";
 import { retrievalMetrics, type EvaluationQuery, type RetrievalMetrics } from "./nlp-retrieval-evaluation";
 import type { CorpusLine } from "./nlp-vector-lab";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta } from "@/lib/command-error";
 
 export type RetrievalStrategy = "bm25" | "dense" | "hybrid";
 export const RETRIEVAL_STRATEGIES: RetrievalStrategy[] = ["bm25", "dense", "hybrid"];
@@ -77,11 +78,11 @@ export type ExplorationReport = {
   queries: ExplorationQuery[];
 };
 
-export async function exploreRetrieval(request: RetrievalRequest, signal: AbortSignal) {
+export async function exploreRetrieval(request: RetrievalRequest, signal: AbortSignal): Promise<RetrievalResult> {
   signal.throwIfAborted();
   let taskId: number | null = null;
   const cancel = () => {
-    if (taskId !== null) void invokeCommand("task_cancel", { id: taskId }).catch(() => {});
+    if (taskId !== null) void wrapSpecta(spectaCommands.taskCancel(taskId)).catch(() => {});
   };
   const onTask = new Channel<number>();
   onTask.onmessage = (id) => {
@@ -90,7 +91,7 @@ export async function exploreRetrieval(request: RetrievalRequest, signal: AbortS
   };
   signal.addEventListener("abort", cancel, { once: true });
   try {
-    const result = await invokeCommand<RetrievalResult>("nlp_retrieval_explore", { request, onTask });
+    const result = (await wrapSpecta(spectaCommands.nlpRetrievalExplore(request, onTask))) as RetrievalResult;
     signal.throwIfAborted();
     return result;
   } finally {

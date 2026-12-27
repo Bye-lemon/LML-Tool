@@ -44,16 +44,8 @@ export function SettingsSectionContent({
           <SectionTabs
             items={[
               { id: "automation", label: "模型服务", content: <Sections.LazyLlmSettings /> },
-              {
-                id: "image",
-                label: "图像生成服务",
-                content: (
-                  <Sections.LazyConfigEditorPanel
-                    embedded
-                    feature={{ ...configFeature("image-gen"), label: "图像生成服务" }}
-                  />
-                ),
-              },
+              { id: "image", label: "图像生成服务", content: <Sections.LazyImageGenSettings /> },
+              { id: "voice", label: "语音服务", content: <Sections.LazyVoiceServiceSettings /> },
               { id: "mcp", label: "MCP 服务", content: <Sections.LazyMcpSettings /> },
               { id: "clients", label: "外部客户端接入", content: <Sections.LazyAgentIntegrationSettings /> },
             ]}

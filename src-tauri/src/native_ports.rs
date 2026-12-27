@@ -71,6 +71,7 @@ fn identity(pid: u32) -> Option<ProcessIdentity> {
             },
         },
     };
+    // SAFETY: `OpenProcess` takes only scalar arguments and the handle is closed before returning.
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let result = (|| {
@@ -133,6 +134,7 @@ fn endpoints() -> Result<Vec<Endpoint>, String> {
             });
         }
     };
+    // SAFETY: `table::<T>` validates buffer bounds and row count before creating the slice.
     unsafe {
         for row in table::<MIB_TCPROW_OWNER_PID>(
             offset_of!(MIB_TCPTABLE_OWNER_PID, table),
@@ -230,6 +232,7 @@ fn ipv6(bytes: [u8; 16], scope: u32) -> String {
 
 /// The caller selects a POD SDK row matching the table function and header.
 #[cfg(windows)]
+// SAFETY: Caller guarantees `buffer` holds a valid Win32 table header with `count` elements of `T` starting at `offset`.
 unsafe fn table<T: Copy>(
     offset: usize,
     call: impl Fn(Option<*mut std::ffi::c_void>, *mut u32) -> u32,
@@ -330,6 +333,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn rejects_truncated_and_oversized_api_tables() {
+        // SAFETY: Calls the internal `table` test helper with closures that only write within the provided buffer or update `size`.
         unsafe {
             assert!(table::<u32>(4, |p, size| {
                 if let Some(p) = p {

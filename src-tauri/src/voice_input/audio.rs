@@ -16,7 +16,7 @@ pub const BACKLOG_SECONDS: u32 = 120;
 const OVERRUN_MESSAGE: &str = "录音缓冲已满：未处理的音频超过积压上限，请重试";
 
 /// 设备列表条目。`id` 是 cpal 的稳定标识；`name` 保留给没有 id 的旧设置按名字迁移。
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, specta::Type)]
 pub struct DeviceInfo {
     /// `DeviceId` 的字符串形式；后端无法提供时为空。
     pub id: Option<String>,

@@ -52,6 +52,7 @@ pub fn paste_with_method(
         return Err("识别文字包含无效字符或过长，结果已保留".into());
     }
     super::delivery::validate_target(reader, target)?;
+    // SAFETY: Allocates movable HGLOBAL sized for `units.len() * 2`, copies UTF-16 bytes while locked, and frees on failure before transfer.
     unsafe {
         let units: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
         let memory = GlobalAlloc(GMEM_MOVEABLE, units.len() * 2).map_err(|e| e.to_string())?;

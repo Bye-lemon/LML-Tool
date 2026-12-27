@@ -7,13 +7,9 @@ use sha2::{Digest, Sha256};
 use super::config::write_preferred_python;
 use super::dto::PythonPathApplyResultDto;
 use super::install::{assert_install_confirmed, generate_install_confirm_token};
-use super::path_util::{path_entries, paths_same};
+use super::path_util::{normalize_path_key, path_entries, paths_same};
 use super::python::{detect_python_installs, is_windows_store_alias, paths_match_python};
 use crate::env::{read_process_env, read_user_env, set_user_env};
-
-fn normalize_path_key(path: &str) -> String {
-    super::path_util::normalize_path_key(path)
-}
 
 pub fn preferred_python_confirm_key(python_exe: &str) -> String {
     let hash = format!(

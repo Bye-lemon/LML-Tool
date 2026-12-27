@@ -1,5 +1,5 @@
 import { Progress } from "@/components/ui/progress";
-import { listen } from "@tauri-apps/api/event";
+import { listenSafe } from "@/lib/tauri-events";
 import { useEffect, useRef, useState } from "react";
 import { Activity } from "@/components/ui/fluent-icons";
 import { EmptyState } from "@/components/layout/EmptyState";
@@ -26,13 +26,13 @@ import {
   unsubscribeActivities,
 } from "@/lib/task-center-api";
 import type {
-  ActivitySnapshot,
+  ActivitySnapshot_Serialize as ActivitySnapshot,
   ActivitySource,
   ActivityState,
-  TaskDiagnosticsStatus,
-  TaskResourceReport,
-  TaskResourceUsage,
-} from "@/lib/generated/ipc-types";
+  TaskDiagnosticsStatus_Serialize as TaskDiagnosticsStatus,
+  TaskResourceReport_Serialize as TaskResourceReport,
+  TaskResourceUsage_Serialize as TaskResourceUsage,
+} from "@/lib/generated/specta-bindings";
 
 type Filter = "all" | "active" | "finished" | "failed";
 type RateSample = {
@@ -269,8 +269,7 @@ export function TaskCenter() {
   // 端口转发是长驻服务，状态变化不走活动推送；跟着它自己的事件刷新一次。
   useEffect(() => {
     let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void listen("port-forward-changed", () => {
+    const stop = listenSafe("port-forward-changed", () => {
       void listActivities()
         .then((value) => {
           if (disposed) return;
@@ -278,15 +277,10 @@ export function TaskCenter() {
           setActivities(value);
         })
         .catch(() => {});
-    })
-      .then((stop) => {
-        if (disposed) stop();
-        else unlisten = stop;
-      })
-      .catch(() => {});
+    });
     return () => {
       disposed = true;
-      unlisten?.();
+      stop();
     };
   }, []);
   const activeActivities = activities.filter(isActive);

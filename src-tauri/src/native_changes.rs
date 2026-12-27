@@ -2,7 +2,7 @@
 //! never file contents. UI polling remains a fallback when a subscription fails.
 use serde::Serialize;
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeChange {
     pub scope: String,
@@ -90,6 +90,7 @@ mod native {
     struct Event(usize);
     impl Event {
         fn new() -> Result<Arc<Self>, String> {
+            // SAFETY: Creates a manual-reset anonymous kernel event; returned handle is owned by `Event::drop`.
             unsafe {
                 CreateEventW(None, true, false, None)
                     .map(|h| Arc::new(Self(h.0 as usize)))
@@ -100,16 +101,19 @@ mod native {
             HANDLE(self.0 as *mut c_void)
         }
         fn signal(&self) {
+            // SAFETY: `self.handle()` is a valid event handle kept alive by `self`.
             unsafe {
                 let _ = SetEvent(self.handle());
             }
         }
         fn reset(&self) -> Result<(), String> {
+            // SAFETY: `self.handle()` is a valid event handle kept alive by `self`.
             unsafe { ResetEvent(self.handle()).map_err(err) }
         }
     }
     impl Drop for Event {
         fn drop(&mut self) {
+            // SAFETY: `self.handle()` is uniquely owned by this `Event` (wrapped in `Arc`) and closed once on drop.
             unsafe {
                 let _ = CloseHandle(self.handle());
             }
@@ -132,6 +136,7 @@ mod native {
             use std::os::windows::ffi::OsStrExt;
             let path: Vec<_> = path.as_os_str().encode_wide().chain(Some(0)).collect();
             let event = Event::new()?;
+            // SAFETY: `path` is NUL-terminated UTF-16; returned directory handle is owned by `Directory::drop`.
             let handle = unsafe {
                 CreateFileW(
                     PCWSTR(path.as_ptr()),
@@ -160,6 +165,7 @@ mod native {
         }
         fn arm(&mut self) -> Result<(), String> {
             self.event.reset()?;
+            // SAFETY: `self.buffer` and boxed `self.overlap` remain pinned in memory and outlive the overlapped operation (cancelled on drop).
             unsafe {
                 ReadDirectoryChangesW(
                     self.handle,
@@ -188,10 +194,12 @@ mod native {
         }
         fn receive(&mut self, scope: &str) -> Result<bool, String> {
             let mut size = 0;
+            // SAFETY: `self.handle` and boxed `self.overlap` remain valid until `GetOverlappedResult` completes.
             let result =
                 unsafe { GetOverlappedResult(self.handle, &*self.overlap, &mut size, false) };
             self.armed = false;
             let change = match result {
+                // SAFETY: `GetOverlappedResult` succeeded with `size <= buffer byte length`; `buffer` is initialized `u32`s.
                 Ok(()) if size as usize <= self.buffer.len() * 4 => changed(scope, unsafe {
                     std::slice::from_raw_parts(self.buffer.as_ptr().cast(), size as usize)
                 }),
@@ -210,6 +218,7 @@ mod native {
     }
     impl Drop for Directory {
         fn drop(&mut self) {
+            // SAFETY: Cancels any pending overlapped I/O and waits before dropping `self.overlap`/`self.buffer`, then closes `self.handle`.
             unsafe {
                 if self.armed {
                     let _ = CancelIoEx(self.handle, Some(&*self.overlap));
@@ -240,6 +249,7 @@ mod native {
         }
         fn arm(&self) -> Result<(), String> {
             self.event.reset()?;
+            // SAFETY: `self.key` is an open registry key with `KEY_NOTIFY` and `self.event` outlives the watch or is detached on stop.
             unsafe {
                 RegNotifyChangeKeyValue(
                     HKEY(self.key.raw_handle().cast()),
@@ -288,6 +298,7 @@ mod native {
                 registrations: Vec::new(),
                 event,
             };
+            // SAFETY: `context` points to the `Arc<Event>` handle kept alive until `Network::drop` cancels all registrations.
             unsafe {
                 let mut handle = HANDLE::default();
                 NotifyIpInterfaceChange(
@@ -321,6 +332,7 @@ mod native {
     impl Drop for Network {
         fn drop(&mut self) {
             for handle in &self.registrations {
+                // SAFETY: Each handle was registered by `Notify*` above and is cancelled once on drop.
                 unsafe {
                     let _ = CancelMibChangeNotify2(*handle);
                 }
@@ -414,7 +426,10 @@ mod native {
             _ => return,
         }
         if !failures.is_empty() {
-            eprintln!("Native {scope} watch: {}", failures.join("; "));
+            crate::logging::warn(
+                "watch",
+                format!("Native {scope} watch: {}", failures.join("; ")),
+            );
             if !emit(
                 channel,
                 scope,
@@ -435,6 +450,7 @@ mod native {
             let timeout = since.map_or(INFINITE, |start: Instant| {
                 250u32.saturating_sub(start.elapsed().as_millis().min(250) as u32)
             });
+            // SAFETY: `handles` contains live kernel event handles owned by `stop` and `watches` for the duration of the wait.
             let status = unsafe { WaitForMultipleObjects(&handles, false, timeout) };
             if status == WAIT_OBJECT_0 {
                 break;
@@ -458,7 +474,10 @@ mod native {
                     }
                     Ok(false) => {}
                     Err(error) => {
-                        eprintln!("Native {scope} watch stopped: {error}");
+                        crate::logging::warn(
+                            "watch",
+                            format!("Native {scope} watch stopped: {error}"),
+                        );
                         if !emit(
                             channel,
                             scope,
@@ -566,6 +585,7 @@ mod native {
             let stop = Event::new().unwrap();
             stop.signal();
             assert_eq!(
+                // SAFETY: `stop.handle()` is a valid live Win32 event handle owned by `stop`.
                 unsafe { WaitForSingleObject(stop.handle(), 100) },
                 WAIT_OBJECT_0
             );
@@ -584,6 +604,7 @@ mod native {
             let mut directory = Directory::open(&root, false).unwrap();
             std::fs::write(root.join("config.toml"), "value=1").unwrap();
             assert_eq!(
+                // SAFETY: `directory.event.handle()` is a valid live Win32 event handle owned by `directory`.
                 unsafe { WaitForSingleObject(directory.event.handle(), 3000) },
                 WAIT_OBJECT_0
             );
@@ -599,10 +620,11 @@ pub fn native_watch_subscribe(
     scope: String,
     on_change: crate::progress_channel::HostChannel<NativeChange>,
     webview: tauri::Webview,
-) -> Result<u64, String> {
+) -> Result<u64, crate::error::AppError> {
     #[cfg(windows)]
     {
         native::start(scope, webview.label().into(), on_change)
+            .map_err(crate::error::AppError::Internal)
     }
     #[cfg(not(windows))]
     {

@@ -347,6 +347,7 @@ fn disk_free_bytes(profile: &Path) -> i64 {
         let mut free = 0u64;
         let mut total = 0u64;
         let mut available = 0u64;
+        // SAFETY: `wide` is NUL-terminated and output pointers reference valid stack locals for the call.
         let ok = unsafe {
             GetDiskFreeSpaceExW(
                 &wide,

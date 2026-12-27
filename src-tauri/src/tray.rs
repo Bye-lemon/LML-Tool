@@ -23,6 +23,7 @@ static APPLIED_TRAY_ICON_SIZE: AtomicU32 = AtomicU32::new(0);
 #[cfg(windows)]
 fn tray_icon_size() -> u32 {
     // 与 tray-icon 内部一致：托盘用 SM_CXSMICON，而不是 LoadImageW 默认的大图标。
+    // SAFETY: `GetSystemMetrics(SM_CXSMICON)` is a stateless Win32 query with no pointer arguments.
     let size = unsafe { GetSystemMetrics(SM_CXSMICON) };
     u32::try_from(size).map_or(TRAY_ICON_FALLBACK_SIZE, |size| {
         size.max(TRAY_ICON_FALLBACK_SIZE)
@@ -79,7 +80,7 @@ pub(crate) fn refresh_icon(app: &tauri::AppHandle) {
     };
     match tray.set_icon(Some(icon)) {
         Ok(()) => APPLIED_TRAY_ICON_SIZE.store(size, Ordering::Relaxed),
-        Err(error) => eprintln!("Tray icon refresh failed: {error}"),
+        Err(error) => crate::logging::warn("tray", format!("Tray icon refresh failed: {error}")),
     }
 }
 
@@ -87,7 +88,7 @@ pub(crate) fn open(app: &tauri::AppHandle, destination: Option<&'static str>) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         if let Err(error) = crate::commands::show_main_window(app.clone()) {
-            eprintln!("Tray window restore failed: {error}");
+            crate::logging::warn("tray", format!("Tray window restore failed: {error}"));
             return;
         }
         if let Some(destination) = destination {
@@ -175,11 +176,17 @@ pub(crate) fn setup(app: &tauri::App, use_popover: bool) -> tauri::Result<()> {
                                         "MCP 服务：{}",
                                         if enabled { "已开" } else { "已关" }
                                     )) {
-                                        eprintln!("Tray MCP status update failed: {error}");
+                                        crate::logging::warn(
+                                            "tray",
+                                            format!("Tray MCP status update failed: {error}"),
+                                        );
                                     }
                                 }
                             }
-                            Err(error) => eprintln!("Tray MCP toggle failed: {error}"),
+                            Err(error) => crate::logging::warn(
+                                "tray",
+                                format!("Tray MCP toggle failed: {error}"),
+                            ),
                         }
                     });
                 }

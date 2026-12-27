@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::{net::IpAddr, time::Duration};
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, specta::Type)]
 pub struct PublicIpInfo {
     #[serde(default)]
     pub ip: String,
@@ -41,20 +41,19 @@ fn parse_lookup(bytes: &[u8]) -> Result<PublicIpInfo, String> {
 
 /// Uses the service-observed outbound address, including the active system proxy.
 #[tauri::command]
-pub async fn get_public_ip_info() -> Result<PublicIpInfo, String> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(4))
-        .timeout(Duration::from_secs(8))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| format!("公网 IP 查询初始化失败：{e}"))?;
+pub async fn get_public_ip_info() -> Result<PublicIpInfo, crate::error::AppError> {
+    let client = crate::http_client::no_redirect().map_err(crate::error::AppError::Internal)?;
     let response = client
         .get("https://ipwho.is/?lang=zh-CN&fields=success,message,ip,country,region,city")
+        .timeout(Duration::from_secs(8))
         .send()
         .await
         .and_then(reqwest::Response::error_for_status)
-        .map_err(|e| format!("公网 IP 查询失败：{e}"))?;
-    parse_lookup(&crate::bounded_http::read_limited(response, 16 * 1024).await?)
+        .map_err(|e| crate::error::AppError::Network(format!("公网 IP 查询失败：{e}")))?;
+    let bytes = crate::bounded_http::read_limited(response, 16 * 1024)
+        .await
+        .map_err(crate::error::AppError::Network)?;
+    parse_lookup(&bytes).map_err(crate::error::AppError::Network)
 }
 
 #[cfg(test)]

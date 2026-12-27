@@ -1,13 +1,13 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct PathSnapshotDto {
     pub process_path_entries: Vec<String>,
     pub user_path: Option<String>,
     pub entry_count: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct DiscoveredToolDto {
     pub name: String,
     pub ecosystem: String,
@@ -20,7 +20,7 @@ pub struct DiscoveredToolDto {
     pub hint: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct PathEntryAuditDto {
     pub index: usize,
     pub raw: String,
@@ -30,7 +30,7 @@ pub struct PathEntryAuditDto {
     pub duplicate_of_index: Option<usize>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct PathLayerGovernanceDto {
     pub source: String,
     pub entries: Vec<PathEntryAuditDto>,
@@ -39,13 +39,13 @@ pub struct PathLayerGovernanceDto {
     pub missing_count: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct PathGovernanceDto {
     pub process: PathLayerGovernanceDto,
     pub user: Option<PathLayerGovernanceDto>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct DevEnvironmentDto {
     pub path_snapshot: PathSnapshotDto,
     pub path_governance: PathGovernanceDto,
@@ -58,7 +58,7 @@ pub struct DevEnvironmentDto {
     pub warnings: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct PathCleanResultDto {
     pub success: bool,
     pub message: String,
@@ -67,7 +67,7 @@ pub struct PathCleanResultDto {
     pub remaining_count: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct PathAppendResultDto {
     pub success: bool,
     pub message: String,
@@ -75,7 +75,7 @@ pub struct PathAppendResultDto {
     pub already_present: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct ToolVersionDto {
     pub name: String,
     pub path: Option<String>,
@@ -83,7 +83,7 @@ pub struct ToolVersionDto {
     pub available: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct RegistryLayerDto {
     pub source: String,
     pub path: Option<String>,
@@ -91,13 +91,13 @@ pub struct RegistryLayerDto {
     pub priority: u8,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct NvmVersionDto {
     pub version: String,
     pub active: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct NvmStatusDto {
     pub detected: bool,
     pub manager: String,
@@ -108,7 +108,7 @@ pub struct NvmStatusDto {
     pub node_from_nvm: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct NodeEcosystemDto {
     pub tools: Vec<ToolVersionDto>,
     pub registry_layers: Vec<RegistryLayerDto>,
@@ -119,7 +119,7 @@ pub struct NodeEcosystemDto {
     pub warnings: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct PythonInstallDto {
     pub path: String,
     pub version: Option<String>,
@@ -127,7 +127,7 @@ pub struct PythonInstallDto {
     pub is_preferred: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct PipMatchDto {
     pub pip_path: Option<String>,
     pub python_pip_path: Option<String>,
@@ -135,7 +135,7 @@ pub struct PipMatchDto {
     pub detail: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct PypiLayerDto {
     pub source: String,
     pub path: Option<String>,
@@ -143,7 +143,7 @@ pub struct PypiLayerDto {
     pub priority: u8,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct PythonEcosystemDto {
     pub python_installs: Vec<PythonInstallDto>,
     pub default_python: Option<String>,
@@ -157,7 +157,7 @@ pub struct PythonEcosystemDto {
     pub warnings: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct PythonPathApplyResultDto {
     pub success: bool,
     pub message: String,
@@ -165,7 +165,7 @@ pub struct PythonPathApplyResultDto {
     pub prepended_dirs: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct BunEcosystemDto {
     pub tools: Vec<ToolVersionDto>,
     pub registry_layers: Vec<RegistryLayerDto>,
@@ -174,26 +174,26 @@ pub struct BunEcosystemDto {
     pub warnings: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct GitIdentityDto {
     pub name: Option<String>,
     pub email: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct SshPublicKeyDto {
     pub filename: String,
     pub path: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct GitConfigSnippetDto {
     pub key: String,
     pub label: String,
     pub value: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct GitEcosystemDto {
     pub git: ToolVersionDto,
     pub gh: Option<ToolVersionDto>,
@@ -203,7 +203,7 @@ pub struct GitEcosystemDto {
     pub warnings: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct InstallResultDto {
     pub tool: String,
     pub success: bool,

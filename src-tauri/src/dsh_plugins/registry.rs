@@ -34,15 +34,13 @@ pub(crate) fn dist_tags(registry: &str, name: &str) -> Result<DistTags, String> 
     let encoded = name.replace('/', "%2f");
     let url = format!("{base}{encoded}");
 
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .user_agent("lml-tool-dsh-plugins/1")
-        .build()
-        .map_err(|error| error.to_string())?;
+    let client = crate::http_client::shared()?;
     // 注意：不能用 application/vnd.npm.install-v1+json，它不含 time 字段（发布时间）。
     let request = async move {
         let response = client
             .get(&url)
+            .timeout(Duration::from_secs(20))
+            .header(reqwest::header::USER_AGENT, "lml-tool-dsh-plugins/1")
             .send()
             .await
             .map_err(|error| error.to_string())?;

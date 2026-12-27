@@ -10,7 +10,7 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 pub struct ModelCache {
     pub model: String,
     pub revision: String,
@@ -223,7 +223,16 @@ fn inspect_isolated(model: &str, verify: bool) -> ModelCache {
     })
 }
 #[tauri::command]
-pub async fn nlp_embedding_cache_list(verify: Option<bool>) -> Result<Vec<ModelCache>, String> {
+pub async fn nlp_embedding_cache_list(
+    verify: Option<bool>,
+) -> Result<Vec<ModelCache>, crate::error::AppError> {
+    nlp_embedding_cache_list_cmd_inner(verify)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn nlp_embedding_cache_list_cmd_inner(
+    verify: Option<bool>,
+) -> Result<Vec<ModelCache>, String> {
     let _guard = super::nlp::DOWNLOAD.lock().await;
     crate::blocking::run(move || {
         Ok(model_ids()?
@@ -235,7 +244,18 @@ pub async fn nlp_embedding_cache_list(verify: Option<bool>) -> Result<Vec<ModelC
 }
 /// UI displays inspect.files/bytes and obtains confirmation first.
 #[tauri::command]
-pub async fn nlp_embedding_cache_remove(model: String, fingerprint: String) -> Result<(), String> {
+pub async fn nlp_embedding_cache_remove(
+    model: String,
+    fingerprint: String,
+) -> Result<(), crate::error::AppError> {
+    nlp_embedding_cache_remove_cmd_inner(model, fingerprint)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn nlp_embedding_cache_remove_cmd_inner(
+    model: String,
+    fingerprint: String,
+) -> Result<(), String> {
     let _guard = super::nlp::DOWNLOAD.lock().await;
     crate::blocking::run(move || {
         let plan = inspect(&model, true)?;

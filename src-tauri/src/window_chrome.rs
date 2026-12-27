@@ -60,6 +60,7 @@ mod native {
         }
     }
 
+    // SAFETY: Positions the owned overlay child window against the parent HWND on the UI thread.
     unsafe fn position(parent: HWND) {
         let overlay = CHROME.with(|slot| slot.borrow().as_ref().map(|s| s.overlay));
         let Some(overlay) = overlay else {
@@ -247,6 +248,7 @@ mod native {
     }
 
     pub fn system_menu(window: tauri::WebviewWindow, cursor: bool) -> Result<(), String> {
+        // SAFETY: `hwnd` is obtained from the live Tauri window; `GetSystemMenu` returns a borrowed menu handle.
         unsafe {
             let hwnd = HWND(window.hwnd().map_err(|e| e.to_string())?.0);
             let menu = GetSystemMenu(hwnd, false);
@@ -299,9 +301,13 @@ mod native {
 }
 
 #[tauri::command]
-pub async fn install_window_chrome(window: tauri::WebviewWindow) -> Result<(), String> {
+pub async fn install_window_chrome(
+    window: tauri::WebviewWindow,
+) -> Result<(), crate::error::AppError> {
     if window.label() != "main" {
-        return Err("Main window only".into());
+        return Err(crate::error::AppError::InvalidInput(
+            "Main window only".into(),
+        ));
     }
     #[cfg(windows)]
     {
@@ -311,8 +317,10 @@ pub async fn install_window_chrome(window: tauri::WebviewWindow) -> Result<(), S
             .run_on_main_thread(move || {
                 let _ = tx.send(native::install(target));
             })
-            .map_err(|e| e.to_string())?;
-        rx.await.map_err(|e| e.to_string())?
+            .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
+        rx.await
+            .map_err(|e| crate::error::AppError::Internal(e.to_string()))?
+            .map_err(crate::error::AppError::Internal)
     }
     #[cfg(not(windows))]
     Ok(())
@@ -322,9 +330,11 @@ pub async fn install_window_chrome(window: tauri::WebviewWindow) -> Result<(), S
 pub async fn show_window_system_menu(
     window: tauri::WebviewWindow,
     at_cursor: bool,
-) -> Result<(), String> {
+) -> Result<(), crate::error::AppError> {
     if window.label() != "main" {
-        return Err("Main window only".into());
+        return Err(crate::error::AppError::InvalidInput(
+            "Main window only".into(),
+        ));
     }
     #[cfg(windows)]
     {
@@ -335,7 +345,7 @@ pub async fn show_window_system_menu(
                     eprintln!("{e}");
                 }
             })
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
     }
     Ok(())
 }

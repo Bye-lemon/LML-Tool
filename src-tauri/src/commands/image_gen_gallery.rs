@@ -9,7 +9,7 @@ use std::{
 
 const CACHE_BYTES: i64 = 64 * 1024 * 1024;
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize, specta::Type)]
 pub struct GalleryOptimizationPlan {
     pub path: String,
     pub database_bytes: u64,
@@ -99,7 +99,14 @@ fn optimize(directory: &Path, expected: GalleryOptimizationPlan) -> Result<u64, 
 }
 
 #[tauri::command]
-pub async fn preview_image_gen_storage_optimization() -> Result<GalleryOptimizationPlan, String> {
+pub async fn preview_image_gen_storage_optimization(
+) -> Result<GalleryOptimizationPlan, crate::error::AppError> {
+    preview_image_gen_storage_optimization_cmd_inner()
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn preview_image_gen_storage_optimization_cmd_inner(
+) -> Result<GalleryOptimizationPlan, String> {
     crate::blocking::run(|| {
         // Do not initialize the image queue just to measure storage.
         optimization_plan(&crate::paths::config_dir().join("image-gen-history"))
@@ -108,7 +115,16 @@ pub async fn preview_image_gen_storage_optimization() -> Result<GalleryOptimizat
 }
 
 #[tauri::command]
-pub async fn optimize_image_gen_storage(expected: GalleryOptimizationPlan) -> Result<u64, String> {
+pub async fn optimize_image_gen_storage(
+    expected: GalleryOptimizationPlan,
+) -> Result<u64, crate::error::AppError> {
+    optimize_image_gen_storage_cmd_inner(expected)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn optimize_image_gen_storage_cmd_inner(
+    expected: GalleryOptimizationPlan,
+) -> Result<u64, String> {
     crate::blocking::run(move || with_queue(|q| optimize(&q.directory, expected))).await?
 }
 
@@ -317,15 +333,41 @@ fn thumbnail(id: &str, path: &str) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn list_image_gen_favorites() -> Result<Vec<String>, String> {
+pub async fn list_image_gen_favorites() -> Result<Vec<String>, crate::error::AppError> {
+    list_image_gen_favorites_cmd_inner()
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn list_image_gen_favorites_cmd_inner() -> Result<Vec<String>, String> {
     crate::blocking::run(|| with_queue(|q| favorites(q))).await?
 }
 #[tauri::command]
-pub async fn set_image_gen_favorite(id: String, path: String, value: bool) -> Result<(), String> {
+pub async fn set_image_gen_favorite(
+    id: String,
+    path: String,
+    value: bool,
+) -> Result<(), crate::error::AppError> {
+    set_image_gen_favorite_cmd_inner(id, path, value)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn set_image_gen_favorite_cmd_inner(
+    id: String,
+    path: String,
+    value: bool,
+) -> Result<(), String> {
     crate::blocking::run(move || with_queue(|q| favorite(q, &id, &path, value))).await?
 }
 #[tauri::command]
-pub async fn read_image_gen_thumbnail(id: String, path: String) -> Result<String, String> {
+pub async fn read_image_gen_thumbnail(
+    id: String,
+    path: String,
+) -> Result<String, crate::error::AppError> {
+    read_image_gen_thumbnail_cmd_inner(id, path)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn read_image_gen_thumbnail_cmd_inner(id: String, path: String) -> Result<String, String> {
     static SLOTS: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
     let _permit = SLOTS
         .get_or_init(|| tokio::sync::Semaphore::new(2))

@@ -20,9 +20,9 @@ import type {
   WorkbenchFact,
   WorkbenchIssue,
   WorkbenchOperation,
-  WorkbenchSource,
+  WorkbenchSource_Serialize as WorkbenchSource,
   WorkbenchTool,
-} from "@/lib/generated/ipc-types";
+} from "@/lib/generated/specta-bindings";
 import type { ReactNode } from "react";
 
 /** 面板标题里的归属说明：谁管这个工具。 */

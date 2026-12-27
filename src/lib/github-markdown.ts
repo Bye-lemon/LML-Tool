@@ -473,13 +473,31 @@ export function rewriteGitHubLinkUrl(
   return { href: githubBlobUrl, readmeTarget };
 }
 
+const FINAL_EXTRA_ATTR = [
+  "data-mermaid-idx",
+  "data-fallback-src",
+  "loading",
+  "decoding",
+  "referrerpolicy",
+  "target",
+  "rel",
+  "data-readme-anchor",
+  "data-readme-path",
+  "data-heading-slug",
+];
+
+let sharedDomParser: DOMParser | null = null;
+function getDomParser(): DOMParser {
+  if (!sharedDomParser) sharedDomParser = new DOMParser();
+  return sharedDomParser;
+}
+
 function postProcessHtml(
   sanitizedHtml: string,
   context: GitHubMarkdownContext,
   mermaidBlocks: string[],
 ): RenderedGitHubMarkdown {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(sanitizedHtml, "text/html");
+  const doc = getDomParser().parseFromString(sanitizedHtml, "text/html");
   const slugCounts = new Map<string, number>();
   let acceleratedImageCount = 0;
 
@@ -760,5 +778,15 @@ export function renderGitHubMarkdown(
     ADD_ATTR: ["data-mermaid-idx"],
   });
 
-  return postProcessHtml(cleanHtml, context, mermaidBlocks);
+  const processed = postProcessHtml(cleanHtml, context, mermaidBlocks);
+  return {
+    ...processed,
+    html: DOMPurify.sanitize(processed.html, {
+      ALLOWED_TAGS,
+      ALLOWED_ATTR,
+      FORBID_TAGS: FORBIDDEN_TAGS,
+      ALLOW_DATA_ATTR: false,
+      ADD_ATTR: FINAL_EXTRA_ATTR,
+    }),
+  };
 }

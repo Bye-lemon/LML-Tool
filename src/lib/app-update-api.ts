@@ -1,5 +1,6 @@
 import { Channel } from "@tauri-apps/api/core";
-import { invokeCommand } from "@/lib/command-error";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 
 export interface UpdateInfo {
   version: string;
@@ -8,20 +9,20 @@ export interface UpdateInfo {
 export interface UpdateProgress {
   phase: "downloading" | "installing";
   downloaded: number;
-  total?: number;
+  total?: number | null;
 }
 export interface UpdateChannelStatus {
   current_version: string;
   configured: boolean;
 }
 export function getUpdateChannelStatus() {
-  return invokeCommand<UpdateChannelStatus>("get_update_channel_status");
+  return wrapSpecta(spectaCommands.getUpdateChannelStatus());
 }
-export function checkAppUpdate() {
-  return invokeCommand<UpdateInfo | null>("check_app_update");
+export function checkAppUpdate(): Promise<UpdateInfo | null> {
+  return wrapSpecta(spectaCommands.checkAppUpdate()) as Promise<UpdateInfo | null>;
 }
 export function installAppUpdate(version: string, onProgress: (progress: UpdateProgress) => void) {
   const channel = new Channel<UpdateProgress>();
   channel.onmessage = onProgress;
-  return invokeCommand<void>("install_app_update", { version, onProgress: channel });
+  return wrapSpectaVoid(spectaCommands.installAppUpdate(version, channel));
 }

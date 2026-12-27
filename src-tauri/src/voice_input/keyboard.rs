@@ -55,6 +55,7 @@ impl Hook {
                         epoch: Instant::now(),
                     })
                 });
+                // SAFETY: Registers a low-level keyboard hook with a static extern "system" callback on this message-pump thread.
                 let hook = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(callback), None, 0) };
                 let hook = match hook {
                     Ok(hook) => {
@@ -67,6 +68,7 @@ impl Hook {
                     }
                 };
                 while !thread_stop.load(Ordering::Acquire) {
+                    // SAFETY: Pumps queued Win32 messages on the thread that installed the keyboard hook.
                     unsafe {
                         let mut message = MSG::default();
                         while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
@@ -87,6 +89,7 @@ impl Hook {
                                     // Mask standalone Alt menu activation without
                                     // releasing Alt or synthesizing Ctrl/Shift.
                                     // VK_FF is the no-mapping menu mask used by AHK.
+                                    // SAFETY: Calls `mask_menu` to emit two initialized `INPUT` keyboard events (down/up for VK_FF).
                                     let masked = unsafe { mask_menu() };
                                     if !masked {
                                         state.gesture.cancel();
@@ -101,6 +104,7 @@ impl Hook {
                     });
                     std::thread::sleep(Duration::from_millis(8));
                 }
+                // SAFETY: Unhooks the hook handle registered on this same thread before exit.
                 unsafe {
                     let _ = UnhookWindowsHookEx(hook);
                 }

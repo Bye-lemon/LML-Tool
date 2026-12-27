@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import { useTheme } from "next-themes";
-import { listen } from "@tauri-apps/api/event";
+import { useTheme } from "@/components/theme-provider";
+import { listenSafe } from "@/lib/tauri-events";
 import { setWindowBackdrop } from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools-constants";
 import { getWindowsPreferences } from "@/lib/windows-native";
@@ -69,7 +69,7 @@ export function MicaBackdrop() {
     };
 
     sync();
-    const unlisten = listen("windows-preferences-changed", sync).catch(() => () => {});
+    const stopListen = listenSafe("windows-preferences-changed", sync);
     window.addEventListener(APPEARANCE_CHANGED, sync);
     contrast.addEventListener("change", sync);
     reducedTransparency.addEventListener("change", sync);
@@ -77,7 +77,7 @@ export function MicaBackdrop() {
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       disposed = true;
-      void unlisten.then((off) => off());
+      stopListen();
       window.removeEventListener(APPEARANCE_CHANGED, sync);
       contrast.removeEventListener("change", sync);
       reducedTransparency.removeEventListener("change", sync);

@@ -19,18 +19,18 @@ interface ErrorBoundaryState {
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { error: null };
+  override state: ErrorBoundaryState = { error: null };
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return { error };
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo) {
+  override componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("[ErrorBoundary]", error, info.componentStack);
     this.props.onError?.();
   }
 
-  componentDidUpdate(previous: ErrorBoundaryProps) {
+  override componentDidUpdate(previous: ErrorBoundaryProps) {
     if (this.state.error && previous.resetKey !== this.props.resetKey) {
       this.setState({ error: null });
     }
@@ -50,7 +50,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     window.location.reload();
   };
 
-  render() {
+  override render() {
     if (this.state.error) {
       return (
         <div className="flex min-h-[240px] items-center justify-center p-6">

@@ -75,7 +75,13 @@ it("keeps the Worker route and commits completed vectors with their source rows"
   });
   mocks.invoke.mockResolvedValue({ id: "worker-saved" });
   expect(await createEmbeddingCollection(options())).toEqual({ id: "worker-saved" });
-  expect(mocks.invoke).toHaveBeenCalledWith("nlp_vector_create", {
-    input: expect.objectContaining({ rows: [expect.objectContaining({ line: 3, documentId: "doc", vector: [1, 0] })] }),
-  });
+  expect(mocks.invoke).toHaveBeenCalledWith(
+    "nlp_vector_create",
+    {
+      input: expect.objectContaining({
+        rows: [expect.objectContaining({ line: 3, documentId: "doc", vector: [1, 0] })],
+      }),
+    },
+    undefined,
+  );
 });

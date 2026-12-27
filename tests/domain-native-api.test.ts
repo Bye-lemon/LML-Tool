@@ -15,7 +15,7 @@ beforeEach(() => {
 it("does not read bytes after a refused PDF path grant and preserves structured errors", async () => {
   native.invoke.mockRejectedValueOnce({ code: "denied", message: "path denied", retryable: false });
   await expect(readPdfPathBytes("D:/private.pdf")).rejects.toMatchObject({ code: "denied", message: "path denied" });
-  expect(native.invoke.mock.calls).toEqual([["sync_pdf_read_allowlist", { path: "D:/private.pdf" }]]);
+  expect(native.invoke.mock.calls).toEqual([["sync_pdf_read_allowlist", { path: "D:/private.pdf" }, undefined]]);
 });
 it("preserves PDF binary bytes after authorization", async () => {
   native.invoke.mockResolvedValueOnce(undefined).mockResolvedValueOnce(new Uint8Array([0, 128, 255]).buffer);

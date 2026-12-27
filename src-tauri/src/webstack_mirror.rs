@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use crate::paths::{webstack_logos_cache_dir, webstack_mirror_cache_path};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct WebstackMirrorItemDto {
     pub title: String,
     pub url: String,
@@ -17,7 +17,7 @@ pub struct WebstackMirrorItemDto {
     pub description: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct WebstackMirrorSectionDto {
     pub heading: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -25,7 +25,7 @@ pub struct WebstackMirrorSectionDto {
     pub items: Vec<WebstackMirrorItemDto>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct WebstackMirrorPayloadDto {
     pub source_url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -199,13 +199,17 @@ pub async fn sync_webstack_mirror_from_url(
         return Err("镜像 URL 为空，请在通用设置中填写。".to_string());
     }
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(45))
-        .user_agent("lml-tool-desktop/0.1 (webstack mirror)")
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = crate::http_client::shared()?;
 
-    let fetch_result = client.get(url).send().await;
+    let fetch_result = client
+        .get(url)
+        .timeout(std::time::Duration::from_secs(45))
+        .header(
+            reqwest::header::USER_AGENT,
+            "lml-tool-desktop/0.1 (webstack mirror)",
+        )
+        .send()
+        .await;
     let text = match fetch_result {
         Ok(resp) => {
             if !resp.status().is_success() {

@@ -39,6 +39,7 @@ export interface RuleRunContext {
 }
 
 // Rule implementations are format-specific; the registry keeps them loosely typed.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface RuleDefinition<D = any> {
   id: string;
   label: string;

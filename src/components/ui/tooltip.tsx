@@ -19,25 +19,25 @@ function Tooltip({ delayDuration, ...props }: UITooltipProps & { delayDuration?:
   return <UITooltip {...props} delay={delayDuration ?? props.delay} />;
 }
 
-const TooltipTrigger = React.forwardRef<HTMLButtonElement, UITooltipTriggerProps & { asChild?: boolean }>(
-  ({ asChild = false, children, ...props }, ref) => {
-    if (asChild && React.isValidElement(children)) {
-      return <UITooltipTrigger {...props} ref={ref} render={children} />;
-    }
-    return (
-      <UITooltipTrigger {...props} ref={ref}>
-        {children}
-      </UITooltipTrigger>
-    );
-  },
-);
-TooltipTrigger.displayName = "TooltipTrigger";
+function TooltipTrigger({ asChild = false, children, ref, ...props }: UITooltipTriggerProps & { asChild?: boolean }) {
+  if (asChild && React.isValidElement(children)) {
+    return <UITooltipTrigger {...props} ref={ref} render={children} />;
+  }
+  return (
+    <UITooltipTrigger {...props} ref={ref}>
+      {children}
+    </UITooltipTrigger>
+  );
+}
 
-const TooltipContent = React.forwardRef<HTMLDivElement, UITooltipContentProps>(
-  (
-    { className, sideOffset = 4, container = typeof document === "undefined" ? undefined : document.body, ...props },
-    ref,
-  ) => (
+function TooltipContent({
+  className,
+  sideOffset = 4,
+  container = typeof document === "undefined" ? undefined : document.body,
+  ref,
+  ...props
+}: UITooltipContentProps) {
+  return (
     <UITooltipContent
       ref={ref}
       sideOffset={sideOffset}
@@ -48,9 +48,8 @@ const TooltipContent = React.forwardRef<HTMLDivElement, UITooltipContentProps>(
       )}
       {...props}
     />
-  ),
-);
-TooltipContent.displayName = "TooltipContent";
+  );
+}
 
 export function HelpTooltip({ label, children }: { label: string; children: React.ReactNode }) {
   return (

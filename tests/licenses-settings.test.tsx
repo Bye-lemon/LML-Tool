@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import LicensesSettings from "@/pages/settings/LicensesSettings";
 import { getThirdPartyLicenses } from "@/lib/tauri-commands";
-import type { ThirdPartyLicenses } from "@/lib/generated/ipc-types";
+import type { ThirdPartyLicenses } from "@/lib/generated/specta-bindings";
 
 vi.mock("@/lib/tauri-commands", () => ({
   getThirdPartyLicenses: vi.fn(),

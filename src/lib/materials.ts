@@ -1,5 +1,4 @@
 import { Channel } from "@tauri-apps/api/core";
-import { invokeCommand } from "@/lib/command-error";
 import { isTauriRuntime } from "@/lib/tools-constants";
 import type {
   MaterialExportRequest,
@@ -9,14 +8,16 @@ import type {
   MaterialRef,
   MaterialSearchRequest,
   MaterialSearchResult,
-} from "@/lib/generated/ipc-types";
+} from "@/lib/generated/specta-bindings";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 export type {
   MaterialCollection,
   MaterialItem,
   MaterialProgress,
   MaterialRef,
   MaterialSearchResult,
-} from "@/lib/generated/ipc-types";
+} from "@/lib/generated/specta-bindings";
 
 export const MATERIAL_COLLECTIONS = [
   { id: "fluent", name: "Fluent System Icons" },
@@ -34,7 +35,7 @@ export const materialPreview = (item: MaterialItem, color: string) =>
 function desktop() {
   if (!isTauriRuntime()) throw new Error("请在 Windows 桌面应用中搜索、缓存和导出素材。");
 }
-export const cancelMaterialTask = (id: string) => invokeCommand<boolean>("materials_cancel", { id });
+export const cancelMaterialTask = (id: string) => wrapSpecta(spectaCommands.materialsCancel(id));
 
 export async function searchMaterials(
   request: MaterialSearchRequest,
@@ -53,7 +54,7 @@ export async function searchMaterials(
   };
   signal.addEventListener("abort", cancel, { once: true });
   try {
-    const result = await invokeCommand<MaterialSearchResult>("materials_search", { id, request, output });
+    const result = await wrapSpecta(spectaCommands.materialsSearch(id, request, output));
     signal.throwIfAborted();
     return result;
   } finally {
@@ -68,22 +69,22 @@ export async function exportMaterials(
   desktop();
   const output = new Channel<MaterialProgress>();
   output.onmessage = progress;
-  return invokeCommand("materials_export", { id, request, output });
+  return wrapSpecta(spectaCommands.materialsExport(id, request, output));
 }
 export async function copyMaterialSvg(asset: MaterialRef, size: number, color: string): Promise<string> {
   desktop();
-  return invokeCommand("materials_copy_svg", { asset, size, color });
+  return wrapSpecta(spectaCommands.materialsCopySvg(asset, size, color));
 }
 export async function copyMaterialPng(asset: MaterialRef, longEdge: number, color: string): Promise<void> {
   desktop();
-  return invokeCommand("materials_copy_png", { asset, longEdge, color });
+  return wrapSpectaVoid(spectaCommands.materialsCopyPng(asset, longEdge, color));
 }
 
 export async function sketchPack(collection: string): Promise<ArrayBuffer> {
   desktop();
-  return invokeCommand<ArrayBuffer>("materials_sketch_pack", { collection });
+  return wrapSpecta(spectaCommands.materialsSketchPack(collection)) as Promise<ArrayBuffer>;
 }
 export async function resolveMaterials(items: MaterialRef[]): Promise<MaterialItem[]> {
   desktop();
-  return invokeCommand<MaterialItem[]>("materials_resolve", { items });
+  return wrapSpecta(spectaCommands.materialsResolve(items));
 }

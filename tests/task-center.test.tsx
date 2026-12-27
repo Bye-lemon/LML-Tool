@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TaskCenter } from "@/components/layout/TaskCenter";
-import type { ActivitySnapshot } from "@/lib/generated/ipc-types";
+import type { ActivitySnapshot } from "@/lib/generated/specta-bindings";
 const mock = vi.hoisted(() => ({
   invoke: vi.fn(),
   channel: null as null | { onmessage: (value: ActivitySnapshot[]) => void },
@@ -59,13 +59,13 @@ it("renders pushed activities, cancels through the unified entry and unsubscribe
     if (command === "task_diagnostics_status") return diagnostics;
   });
   const view = render(<TaskCenter />);
-  await waitFor(() => expect(mock.invoke).toHaveBeenCalledWith("activity_subscribe", expect.anything()));
+  await waitFor(() => expect(mock.invoke).toHaveBeenCalledWith("activity_subscribe", expect.anything(), undefined));
   push([activity()]);
   await userEvent.click(screen.getByRole("button", { name: "任务资源管理器，1 项进行中" }));
   expect(screen.getByText("向量分析")).toBeInTheDocument();
   expect(screen.getByText("等待执行")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "取消任务" }));
-  expect(mock.invoke).toHaveBeenCalledWith("activity_cancel", { id: "compute:8" });
+  expect(mock.invoke).toHaveBeenCalledWith("activity_cancel", { id: "compute:8" }, undefined);
   push([activity({ state: "cancel_requested", action: null })]);
   expect(screen.getByText("正在取消，等待当前步骤结束")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "取消任务" })).not.toBeInTheDocument();
@@ -74,7 +74,7 @@ it("renders pushed activities, cancels through the unified entry and unsubscribe
   await userEvent.click(screen.getByRole("radio", { name: "进行中" }));
   expect(screen.getByText("正在取消，等待当前步骤结束")).toBeInTheDocument();
   view.unmount();
-  expect(mock.invoke).toHaveBeenCalledWith("activity_unsubscribe", { subscription: 7 });
+  expect(mock.invoke).toHaveBeenCalledWith("activity_unsubscribe", { subscription: 7 }, undefined);
 });
 
 it("labels sources and keeps only cancellable rows actionable", async () => {
@@ -84,7 +84,7 @@ it("labels sources and keeps only cancellable rows actionable", async () => {
     if (command === "task_diagnostics_status") return diagnostics;
   });
   render(<TaskCenter />);
-  await waitFor(() => expect(mock.invoke).toHaveBeenCalledWith("activity_subscribe", expect.anything()));
+  await waitFor(() => expect(mock.invoke).toHaveBeenCalledWith("activity_subscribe", expect.anything(), undefined));
   push([
     activity({
       id: "transfer:1",
@@ -215,7 +215,7 @@ it("labels service rows with the action the backend names, so tunnels say stop",
     if (command === "task_diagnostics_status") return diagnostics;
   });
   render(<TaskCenter />);
-  await waitFor(() => expect(mock.invoke).toHaveBeenCalledWith("activity_subscribe", expect.anything()));
+  await waitFor(() => expect(mock.invoke).toHaveBeenCalledWith("activity_subscribe", expect.anything(), undefined));
   push([
     activity({
       id: "service:pf-1",
@@ -232,5 +232,5 @@ it("labels service rows with the action the backend names, so tunnels say stop",
   expect(screen.getByText("服务")).toBeInTheDocument();
   expect(screen.getByText("本地数据库")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "停止" }));
-  expect(mock.invoke).toHaveBeenCalledWith("activity_cancel", { id: "service:pf-1" });
+  expect(mock.invoke).toHaveBeenCalledWith("activity_cancel", { id: "service:pf-1" }, undefined);
 });

@@ -29,6 +29,7 @@ pub(crate) fn notify_env_changed() {
         .chain(std::iter::once(0))
         .collect();
     let mut result: usize = 0;
+    // SAFETY: `HWND_BROADCAST` and `lparam` point to valid NUL-terminated wide text kept alive for the call.
     unsafe {
         SendMessageTimeoutW(
             HWND_BROADCAST,

@@ -125,7 +125,7 @@ pub(crate) fn mcp_audit_log(kind: &str, data: serde_json::Value) {
     write_log_line("mcp.log", kind, data);
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
 pub struct AuditLogEntry {
     pub ts: f64,
     pub kind: String,

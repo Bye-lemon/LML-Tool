@@ -4,7 +4,7 @@ import { badgeVariants } from "@/components/ui/badge";
 import { CircleAlert, CircleCheck, CircleHelp } from "@/components/ui/fluent-icons";
 import { HEALTH_LABEL, SOURCE_STATUS, managerLabel, type ResourceHealth } from "@/lib/development-workbench";
 import { cn } from "@/lib/utils";
-import type { WorkbenchTool } from "@/lib/generated/ipc-types";
+import type { WorkbenchTool } from "@/lib/generated/specta-bindings";
 
 /**
  * Availability only. Every state keeps an icon and words so the column never

@@ -2,7 +2,14 @@
 use serde::Serialize;
 use std::path::Path;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum FontScope {
+    System,
+    User,
+}
+
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemFont {
     pub id: String,
@@ -15,7 +22,7 @@ pub struct SystemFont {
     pub style: i32,
     pub path: String,
     pub file_size: u64,
-    pub scope: String,
+    pub scope: FontScope,
 }
 
 fn supported_font(path: &Path) -> bool {
@@ -36,6 +43,7 @@ fn enumerate_system_fonts() -> Result<Vec<SystemFont>, String> {
     fn error(error: windows::core::Error) -> String {
         format!("DirectWrite 字体读取失败：{error}")
     }
+    // SAFETY: Caller passes a valid DirectWrite `IDWriteLocalizedStrings` interface from the font system.
     unsafe fn localized(strings: IDWriteLocalizedStrings) -> windows::core::Result<String> {
         let mut index = 0;
         for locale in [w!("zh-cn"), w!("en-us")] {
@@ -51,6 +59,7 @@ fn enumerate_system_fonts() -> Result<Vec<SystemFont>, String> {
         strings.GetString(index, &mut value)?;
         Ok(String::from_utf16_lossy(&value[..length as usize]))
     }
+    // SAFETY: Caller passes a valid `IDWriteFontFile`; `key` and `length` are valid outputs from `GetReferenceKey`.
     unsafe fn file_path(file: &IDWriteFontFile) -> windows::core::Result<String> {
         let loader: IDWriteLocalFontFileLoader = file.GetLoader()?.cast()?;
         let mut key = std::ptr::null_mut();
@@ -61,6 +70,7 @@ fn enumerate_system_fonts() -> Result<Vec<SystemFont>, String> {
         loader.GetFilePathFromKey(key, length, &mut path)?;
         Ok(String::from_utf16_lossy(&path[..path_length as usize]))
     }
+    // SAFETY: Uses the shared DirectWrite factory and COM interfaces following their documented lifetimes.
     unsafe {
         let factory: IDWriteFactory =
             DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).map_err(error)?;
@@ -116,9 +126,9 @@ fn enumerate_system_fonts() -> Result<Vec<SystemFont>, String> {
                     .as_ref()
                     .is_some_and(|dir| path.to_lowercase().starts_with(&format!("{dir}\\")))
                 {
-                    "user"
+                    FontScope::User
                 } else {
-                    "system"
+                    FontScope::System
                 };
                 fonts.push(SystemFont {
                     id,
@@ -131,7 +141,7 @@ fn enumerate_system_fonts() -> Result<Vec<SystemFont>, String> {
                     style: font.GetStyle().0,
                     path,
                     file_size: metadata.len(),
-                    scope: scope.into(),
+                    scope,
                 });
             }
         }
@@ -152,7 +162,12 @@ fn enumerate_system_fonts() -> Result<Vec<SystemFont>, String> {
 }
 
 #[tauri::command]
-pub async fn list_system_fonts() -> Result<Vec<SystemFont>, String> {
+pub async fn list_system_fonts() -> Result<Vec<SystemFont>, crate::error::AppError> {
+    list_system_fonts_cmd_inner()
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn list_system_fonts_cmd_inner() -> Result<Vec<SystemFont>, String> {
     crate::blocking::run(enumerate_system_fonts)
         .await
         .map_err(|e| format!("读取系统字体失败：{e}"))?

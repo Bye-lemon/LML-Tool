@@ -23,30 +23,30 @@ pub(crate) fn path_entries(raw: &str) -> Vec<String> {
 /// 展开 `%VAR%` 形式的环境变量（Windows PATH 常见）。
 pub(crate) fn expand_path_entry(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
-    let bytes = raw.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            if let Some(end) = raw[i + 1..].find('%') {
-                let var = &raw[i + 1..i + 1 + end];
-                if !var.is_empty() {
-                    if let Ok(val) = std::env::var(var) {
-                        out.push_str(&val);
-                    } else {
-                        out.push('%');
-                        out.push_str(var);
-                        out.push('%');
-                    }
+    let mut rest = raw;
+    while let Some(start) = rest.find('%') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        if let Some(end) = after.find('%') {
+            let var = &after[..end];
+            if !var.is_empty() {
+                if let Ok(val) = std::env::var(var) {
+                    out.push_str(&val);
                 } else {
                     out.push('%');
+                    out.push_str(var);
+                    out.push('%');
                 }
-                i += end + 2;
-                continue;
+            } else {
+                out.push('%');
             }
+            rest = &after[end + 1..];
+        } else {
+            out.push_str(&rest[start..]);
+            return out;
         }
-        out.push(bytes[i] as char);
-        i += 1;
     }
+    out.push_str(rest);
     out
 }
 
@@ -71,6 +71,15 @@ mod tests {
         assert_eq!(
             expand_path_entry("%LML_PATH_TEST_VAR%\\bin"),
             "C:\\expanded\\bin"
+        );
+    }
+
+    #[test]
+    fn expand_preserves_utf8_paths() {
+        std::env::set_var("LML_PATH_UTF8_VAR", "C:\\Users\\张三");
+        assert_eq!(
+            expand_path_entry("%LML_PATH_UTF8_VAR%\\工具\\bin"),
+            "C:\\Users\\张三\\工具\\bin"
         );
     }
 }

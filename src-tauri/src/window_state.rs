@@ -39,10 +39,7 @@ pub fn flush() {
         let _ = std::fs::create_dir_all(parent);
     }
     if let Ok(json) = serde_json::to_vec(&saved) {
-        let temporary = destination.with_extension("json.tmp");
-        if std::fs::write(&temporary, json).is_ok() {
-            let _ = std::fs::rename(temporary, &destination);
-        }
+        let _ = crate::atomic_file::write(&destination, &json);
     }
 }
 

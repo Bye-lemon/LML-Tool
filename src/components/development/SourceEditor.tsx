@@ -15,7 +15,11 @@ import { writeTargetOf } from "@/components/development/workbench-model";
 import { SOURCE_PRESET_CONDITIONS } from "@/lib/development-source-presets";
 import { DOWNLOAD_STATUS } from "@/lib/development-workbench";
 import * as api from "@/lib/development-workbench-api";
-import type { WorkbenchDownloadTest, WorkbenchSource, WorkbenchSourceLayersPlan } from "@/lib/generated/ipc-types";
+import type {
+  WorkbenchDownloadTest_Serialize as WorkbenchDownloadTest,
+  WorkbenchSource_Serialize as WorkbenchSource,
+  WorkbenchSourceLayersPlan,
+} from "@/lib/generated/specta-bindings";
 
 const LAYER_LABEL: Record<string, string> = {
   file: "用户配置文件",

@@ -39,7 +39,7 @@ fn path_key(path: &Path) -> String {
     output
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SshConfigSnapshot {
     pub path: String,
@@ -52,11 +52,17 @@ pub struct SshConfigSnapshot {
     pub backup_directory: String,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum SshConfigSaveStatus {
+    Saved,
+    Conflict,
+}
+
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SshConfigSaveResult {
-    /// "saved" 或 "conflict"。
-    pub status: &'static str,
+    pub status: SshConfigSaveStatus,
     pub revision: String,
     pub backup_path: Option<String>,
     pub bytes: u64,
@@ -188,7 +194,7 @@ impl Store {
         let current_revision = revision_of(current.as_deref().unwrap_or_default());
         if !force && current_revision != expected_revision {
             return Ok(SshConfigSaveResult {
-                status: "conflict",
+                status: SshConfigSaveStatus::Conflict,
                 revision: current_revision,
                 backup_path: None,
                 bytes: current
@@ -203,7 +209,7 @@ impl Store {
         if let Some(existing) = current.as_deref() {
             if existing == bytes {
                 return Ok(SshConfigSaveResult {
-                    status: "saved",
+                    status: SshConfigSaveStatus::Saved,
                     revision: current_revision,
                     backup_path: None,
                     bytes: bytes.len() as u64,
@@ -227,7 +233,7 @@ impl Store {
 
         crate::atomic_file::write(&target, bytes)?;
         Ok(SshConfigSaveResult {
-            status: "saved",
+            status: SshConfigSaveStatus::Saved,
             revision: revision_of(bytes),
             backup_path,
             bytes: bytes.len() as u64,
@@ -385,7 +391,7 @@ mod tests {
                 false,
             )
             .unwrap();
-        assert_eq!(created.status, "saved");
+        assert_eq!(created.status, SshConfigSaveStatus::Saved);
         assert!(created.created);
         assert!(created.backup_path.is_none());
         assert_eq!(
@@ -394,7 +400,7 @@ mod tests {
         );
 
         let conflict = store.save("Host beta\n", &revision_of(b""), false).unwrap();
-        assert_eq!(conflict.status, "conflict");
+        assert_eq!(conflict.status, SshConfigSaveStatus::Conflict);
         assert!(!conflict.created);
         assert_eq!(
             fs::read_to_string(&store.config_path).unwrap(),
@@ -402,7 +408,7 @@ mod tests {
         );
 
         let forced = store.save("Host beta\n", &revision_of(b""), true).unwrap();
-        assert_eq!(forced.status, "saved");
+        assert_eq!(forced.status, SshConfigSaveStatus::Saved);
         assert!(!forced.created);
         assert_eq!(
             fs::read_to_string(&store.config_path).unwrap(),
@@ -422,7 +428,7 @@ mod tests {
             .save("Host alpha\n", &revision_of(b""), false)
             .unwrap();
         let second = store.save("Host alpha\n", &first.revision, false).unwrap();
-        assert_eq!(second.status, "saved");
+        assert_eq!(second.status, SshConfigSaveStatus::Saved);
         assert!(second.backup_path.is_none());
     }
 

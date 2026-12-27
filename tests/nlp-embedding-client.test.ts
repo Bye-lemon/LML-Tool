@@ -5,7 +5,12 @@ import { EMBEDDING_MODELS, type EmbeddingConfig } from "@/lib/nlp-embedding";
 import { encodeEmbeddingBatch } from "@/lib/nlp-embedding-batch";
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), isTauri: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => mocks);
+vi.mock("@tauri-apps/api/core", () => ({
+  ...mocks,
+  Channel: class {
+    onmessage?: unknown;
+  },
+}));
 class TestWorker {
   static instances: TestWorker[] = [];
   onmessage: ((event: MessageEvent) => void) | null = null;
@@ -146,16 +151,20 @@ it("passes proxy-owned native cache parameters and transfers raw model bytes to 
   await act(() => startEmbedding("left", "right", options));
   const worker = TestWorker.instances[0];
   await act(async () => worker.emit({ type: "file", id: 7, model: options.model, file: "tokenizer.json" }));
-  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_file", {
-    job: 41,
-    model: options.model,
-    source: "huggingface",
-    file: "tokenizer.json",
-    offline: true,
-  });
+  expect(mocks.invoke).toHaveBeenCalledWith(
+    "nlp_embedding_file",
+    expect.objectContaining({
+      job: 41,
+      model: options.model,
+      source: "huggingface",
+      file: "tokenizer.json",
+      offline: true,
+    }),
+    undefined,
+  );
   expect(worker.postMessage).toHaveBeenCalledWith({ type: "file-result", id: 7, buffer }, [buffer]);
   act(cancelEmbedding);
-  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_cancel", { job: 41 });
+  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_cancel", { job: 41 }, undefined);
 });
 
 it("ignores a stale native download rejection after canceling and starting a new model", async () => {

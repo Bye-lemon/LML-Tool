@@ -7,7 +7,7 @@ pub(super) const MAX_ROWS: usize = 5000;
 const MAX_STATE_BYTES: usize = 20 * 1024 * 1024;
 static EXTENSION: Once = Once::new();
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct VectorRow {
     pub line: usize,
@@ -23,7 +23,7 @@ pub struct VectorRow {
     pub used_tokens: usize,
     pub vector: Vec<f32>,
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Collection {
     pub id: String,
@@ -40,12 +40,12 @@ pub struct Collection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub embedding_config: Option<Value>,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, specta::Type)]
 pub struct VectorDataset {
     pub collection: Collection,
     pub rows: Vec<VectorRow>,
 }
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct VectorPage {
     pub collection: Collection,
@@ -53,7 +53,7 @@ pub struct VectorPage {
     pub next_offset: Option<usize>,
     pub snapshot: String,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateCollection {
     pub name: String,
@@ -65,12 +65,12 @@ pub struct CreateCollection {
     #[serde(default)]
     pub embedding_config: Option<Value>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, specta::Type)]
 pub struct VectorFilter {
     pub field: String,
     pub value: Value,
 }
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchHit {
     pub rank: usize,
@@ -85,7 +85,7 @@ pub struct SearchHit {
     #[serde(skip_serializing_if = "Map::is_empty")]
     pub metadata: Map<String, Value>,
 }
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchResult {
     pub hits: Vec<SearchHit>,
@@ -94,6 +94,7 @@ pub struct SearchResult {
 }
 
 pub(super) fn connect_at(path: &Path) -> Result<Connection, String> {
+    // SAFETY: `sqlite_vec::sqlite3_vec_init` has the exact SQLite extension entry-point ABI required by `sqlite3_auto_extension`.
     EXTENSION.call_once(|| unsafe {
         rusqlite::ffi::sqlite3_auto_extension(Some(std::mem::transmute::<
             *const (),
@@ -437,6 +438,15 @@ pub async fn nlp_vector_page(
     id: String,
     offset: usize,
     snapshot: Option<String>,
+) -> Result<VectorPage, crate::error::AppError> {
+    nlp_vector_page_cmd_inner(id, offset, snapshot)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn nlp_vector_page_cmd_inner(
+    id: String,
+    offset: usize,
+    snapshot: Option<String>,
 ) -> Result<VectorPage, String> {
     crate::blocking::run(move || read_page(&connect()?, &id, offset, snapshot.as_deref())).await?
 }
@@ -445,7 +455,12 @@ pub(super) fn read_store(id: &str) -> Result<VectorDataset, String> {
 }
 
 #[tauri::command]
-pub async fn nlp_vector_list() -> Result<Vec<Collection>, String> {
+pub async fn nlp_vector_list() -> Result<Vec<Collection>, crate::error::AppError> {
+    nlp_vector_list_cmd_inner()
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn nlp_vector_list_cmd_inner() -> Result<Vec<Collection>, String> {
     crate::blocking::run(|| {
         let conn = connect()?;
         let mut stmt = conn
@@ -464,11 +479,23 @@ pub async fn nlp_vector_list() -> Result<Vec<Collection>, String> {
     .await?
 }
 #[tauri::command]
-pub async fn nlp_vector_create(input: CreateCollection) -> Result<Collection, String> {
+pub async fn nlp_vector_create(
+    input: CreateCollection,
+) -> Result<Collection, crate::error::AppError> {
+    nlp_vector_create_cmd_inner(input)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn nlp_vector_create_cmd_inner(input: CreateCollection) -> Result<Collection, String> {
     crate::blocking::run(move || create(&mut connect()?, input)).await?
 }
 #[tauri::command]
-pub async fn nlp_vector_read(id: String) -> Result<VectorDataset, String> {
+pub async fn nlp_vector_read(id: String) -> Result<VectorDataset, crate::error::AppError> {
+    nlp_vector_read_cmd_inner(id)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn nlp_vector_read_cmd_inner(id: String) -> Result<VectorDataset, String> {
     crate::blocking::run(move || read_store(&id)).await?
 }
 pub(super) fn check_query_contract(
@@ -600,7 +627,7 @@ pub async fn nlp_vector_search(
     label: Option<String>,
     fingerprint: Option<String>,
     filter: Option<VectorFilter>,
-) -> Result<SearchResult, String> {
+) -> Result<SearchResult, crate::error::AppError> {
     crate::blocking::run(move || {
         let conn = connect()?;
         let collection = manifest(&conn, &id)?;
@@ -617,10 +644,20 @@ pub async fn nlp_vector_search(
         }
         search(&conn, &collection, &vector, top_k, threshold, label, filter)
     })
-    .await?
+    .await
+    .map_err(crate::error::AppError::Internal)?
+    .map_err(crate::error::AppError::InvalidInput)
 }
 #[tauri::command]
-pub async fn nlp_vector_remove(id: String, expected_count: usize) -> Result<(), String> {
+pub async fn nlp_vector_remove(
+    id: String,
+    expected_count: usize,
+) -> Result<(), crate::error::AppError> {
+    nlp_vector_remove_cmd_inner(id, expected_count)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn nlp_vector_remove_cmd_inner(id: String, expected_count: usize) -> Result<(), String> {
     crate::blocking::run(move || {
         let mut conn = connect()?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
@@ -671,11 +708,21 @@ fn load_state(conn: &Connection) -> Result<Value, String> {
     }
 }
 #[tauri::command]
-pub async fn nlp_vector_state_load() -> Result<Value, String> {
+pub async fn nlp_vector_state_load() -> Result<Value, crate::error::AppError> {
+    nlp_vector_state_load_cmd_inner()
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn nlp_vector_state_load_cmd_inner() -> Result<Value, String> {
     crate::blocking::run(|| load_state(&connect()?)).await?
 }
 #[tauri::command]
-pub async fn nlp_vector_state_save(value: Value) -> Result<(), String> {
+pub async fn nlp_vector_state_save(value: Value) -> Result<(), crate::error::AppError> {
+    nlp_vector_state_save_cmd_inner(value)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn nlp_vector_state_save_cmd_inner(value: Value) -> Result<(), String> {
     crate::blocking::run(move || save_state(&mut connect()?, value)).await?
 }
 

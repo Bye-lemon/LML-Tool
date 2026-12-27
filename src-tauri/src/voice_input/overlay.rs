@@ -85,6 +85,7 @@ fn placement(area: MonitorArea) -> Placement {
 /// Prefer the text caret's monitor; foreground windows without a caret report
 /// their own rectangle instead. Any failure falls back to the overlay's current monitor.
 fn foreground_focus_point() -> Option<(i32, i32)> {
+    // SAFETY: `GetForegroundWindow` is a stateless Win32 query returning a possibly-null HWND.
     unsafe {
         let window = GetForegroundWindow();
         if window.0.is_null() {
@@ -176,7 +177,10 @@ pub fn create(app: &tauri::AppHandle) -> Result<(), String> {
         .set_ignore_cursor_events(true)
         .map_err(|e| e.to_string())?;
     if let Err(error) = position_on_focus_monitor(&window) {
-        eprintln!("Voice overlay position unavailable: {error}");
+        crate::logging::warn(
+            "voice",
+            format!("Voice overlay position unavailable: {error}"),
+        );
     }
     Ok(())
 }
@@ -185,14 +189,17 @@ pub fn update(app: &tauri::AppHandle, active: bool) {
     if let Some(window) = app.get_webview_window("voice-overlay") {
         let result = if active {
             if let Err(error) = position_on_focus_monitor(&window) {
-                eprintln!("Voice overlay position unavailable: {error}");
+                crate::logging::warn(
+                    "voice",
+                    format!("Voice overlay position unavailable: {error}"),
+                );
             }
             window.show()
         } else {
             window.hide()
         };
         if let Err(error) = result {
-            eprintln!("Voice overlay unavailable: {error}");
+            crate::logging::warn("voice", format!("Voice overlay unavailable: {error}"));
         }
     }
 }
@@ -314,7 +321,10 @@ impl OverlayStatusPublisher {
         match self.app.emit(OVERLAY_EVENT, payload) {
             Ok(()) => true,
             Err(error) => {
-                eprintln!("Voice overlay status unavailable: {error}");
+                crate::logging::warn(
+                    "voice",
+                    format!("Voice overlay status unavailable: {error}"),
+                );
                 false
             }
         }

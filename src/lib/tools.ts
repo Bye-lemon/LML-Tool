@@ -25,9 +25,7 @@ const THEME_COLOR: Record<"light" | "dark", string> = {
 };
 
 export function syncThemeColorMeta(resolvedTheme: "light" | "dark") {
-  const meta = document.querySelector('meta[name="theme-color"]');
-
-  if (meta) {
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
     meta.setAttribute("content", THEME_COLOR[resolvedTheme]);
   }
 }

@@ -176,11 +176,18 @@ export class ZipArchive {
     const nameLength = readUint16(view, entry.localOffset + 26);
     const extraLength = readUint16(view, entry.localOffset + 28);
     const start = entry.localOffset + 30 + nameLength + extraLength;
-    const compressed = this.bytes.subarray(start, start + entry.compressedSize);
+    const end = start + entry.compressedSize;
+    if (start < entry.localOffset + 30 || end < start || end > this.bytes.length) {
+      throw new Error(`Office 文档部件损坏（数据越界）：${name}`);
+    }
+    const compressed = this.bytes.subarray(start, end);
     let data: Uint8Array;
     if (entry.method === 0) data = compressed;
     else if (entry.method === 8) data = await inflateRaw(compressed);
     else throw new Error(`不支持的 ZIP 压缩方式（${entry.method}）：${name}`);
+    if (crc32(data) !== entry.crc32) {
+      throw new Error(`Office 文档部件校验失败（CRC32 不匹配）：${name}`);
+    }
     this.cache.set(name, data);
     return data;
   }

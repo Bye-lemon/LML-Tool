@@ -43,7 +43,7 @@ import {
   toolVersion,
 } from "@/lib/development-workbench";
 import * as api from "@/lib/development-workbench-api";
-import type { WorkbenchFact, WorkbenchSource, WorkbenchTool } from "@/lib/generated/ipc-types";
+import type { WorkbenchFact, WorkbenchSource, WorkbenchTool } from "@/lib/generated/specta-bindings";
 
 /** nvm-windows 把全局包放在各版本目录下，例如 ...\\nvm\\v22.20.0\\pnpm.cmd。 */
 function nvmVersionOf(path: string) {

@@ -4,6 +4,7 @@ use serde_json::json;
 
 use crate::audit::{audit_command_err, audit_command_ok};
 use crate::dto::IntegrationTargetDto;
+use crate::error::AppError;
 use crate::general_settings::load_general_settings;
 
 use super::formats::{
@@ -63,7 +64,7 @@ pub(crate) fn integration_targets(_port: u16) -> Vec<(String, String, PathBuf, I
 }
 
 #[tauri::command]
-pub fn get_integration_targets() -> Result<Vec<IntegrationTargetDto>, String> {
+pub fn get_integration_targets() -> Result<Vec<IntegrationTargetDto>, AppError> {
     let settings = load_general_settings();
     let port = settings.mcp_port;
     let targets = integration_targets(port);
@@ -81,7 +82,7 @@ pub fn get_integration_targets() -> Result<Vec<IntegrationTargetDto>, String> {
 }
 
 #[tauri::command]
-pub fn integration_apply(agent_id: String) -> Result<(), String> {
+pub fn integration_apply(agent_id: String) -> Result<(), AppError> {
     let settings = load_general_settings();
     let port = settings.mcp_port;
     let auth_token = settings.mcp_auth_token.as_deref();
@@ -90,7 +91,7 @@ pub fn integration_apply(agent_id: String) -> Result<(), String> {
         .into_iter()
         .find(|(id, _, _, _)| *id == agent_id)
         .map(|(_, _, p, format)| (p, format))
-        .ok_or_else(|| "未知智能体".to_string())?;
+        .ok_or_else(|| AppError::NotFound("未知智能体".to_string()))?;
     let (path, format) = path;
     let res = integration_apply_to_path(&path, port, auth_token, format);
     match &res {
@@ -110,11 +111,11 @@ pub fn integration_apply(agent_id: String) -> Result<(), String> {
             err,
         ),
     }
-    res
+    res.map_err(AppError::Io)
 }
 
 #[tauri::command]
-pub fn integration_remove(agent_id: String) -> Result<(), String> {
+pub fn integration_remove(agent_id: String) -> Result<(), AppError> {
     let settings = load_general_settings();
     let _ = settings;
     let targets = integration_targets(0);
@@ -122,7 +123,7 @@ pub fn integration_remove(agent_id: String) -> Result<(), String> {
         .into_iter()
         .find(|(id, _, _, _)| *id == agent_id)
         .map(|(_, _, p, format)| (p, format))
-        .ok_or_else(|| "未知智能体".to_string())?;
+        .ok_or_else(|| AppError::NotFound("未知智能体".to_string()))?;
     let (path, format) = path;
     let res = integration_remove_from_path(&path, format);
     match &res {
@@ -142,5 +143,5 @@ pub fn integration_remove(agent_id: String) -> Result<(), String> {
             err,
         ),
     }
-    res
+    res.map_err(AppError::Io)
 }

@@ -30,7 +30,7 @@ const FILE_NAME: &str = "voice-history.json";
 static STORE_LOCK: Mutex<()> = Mutex::new(());
 
 /// 一条本地听写记录。
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 pub struct HistoryEntry {
     pub id: String,
     /// 首次记录时间（Unix 毫秒）。
@@ -78,7 +78,7 @@ impl DictationRecord {
 }
 
 /// 从差异生成的一条候选替换规则；是否写入设置由用户审阅确认。
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 pub struct CorrectionSuggestion {
     pub from: String,
     pub to: String,

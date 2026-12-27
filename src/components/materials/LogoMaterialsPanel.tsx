@@ -502,7 +502,7 @@ export function LogoMaterialsPanel({
               </p>
               {ready && (
                 <p className="text-muted-foreground text-xs">
-                  原始画布 {Math.round(ready.width)} × {Math.round(ready.height)}
+                  原始画布 {Math.round(ready.width ?? 0)} × {Math.round(ready.height ?? 0)}
                 </p>
               )}
               <div className="grid grid-cols-2 gap-2">

@@ -1,18 +1,18 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, specta::Type)]
 pub struct Section<T> {
     pub data: Option<T>,
     pub error: Option<String>,
 }
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, specta::Type)]
 pub struct Adapter {
     pub name: String,
     pub status: String,
     pub description: String,
     pub addresses: Vec<String>,
 }
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, specta::Type)]
 pub struct Route {
     pub interface: String,
     pub destination: String,
@@ -25,12 +25,12 @@ pub struct Route {
     /// True for a zero-length destination prefix (0.0.0.0/0 or ::/0).
     pub is_default: bool,
 }
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, specta::Type)]
 pub struct Dns {
     pub interface: String,
     pub servers: Vec<String>,
 }
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, specta::Type)]
 pub struct Proxy {
     pub enabled: bool,
     pub server: String,
@@ -41,7 +41,7 @@ pub struct Proxy {
     #[serde(default)]
     pub auto_detect: bool,
 }
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, specta::Type)]
 pub struct NetworkDiagnostics {
     pub captured_at: String,
     pub adapters: Section<Vec<Adapter>>,
@@ -148,9 +148,16 @@ fn parse_network(json: &str) -> Result<NetworkDiagnostics, String> {
     Ok(report)
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum PortProtocol {
+    Tcp,
+    Udp,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
 pub struct PortObservation {
-    pub protocol: String,
+    pub protocol: PortProtocol,
     pub address: String,
     pub port: u16,
     pub pid: u32,
@@ -158,7 +165,7 @@ pub struct PortObservation {
     pub owner_id: Option<String>,
     pub executable_path: Option<String>,
 }
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, specta::Type)]
 pub struct PortMonitorSnapshot {
     pub captured_at: String,
     pub listeners: Vec<PortObservation>,
@@ -177,17 +184,22 @@ pub(super) fn read_ports() -> Result<PortMonitorSnapshot, String> {
                 .as_ref()
                 .map(|v| v.name.trim_end_matches(".exe").to_string());
             let executable_path = row.identity.map(|v| v.path);
-            PortObservation {
-                protocol: row.protocol.into(),
+            let protocol = match row.protocol {
+                "TCP" => PortProtocol::Tcp,
+                "UDP" => PortProtocol::Udp,
+                other => return Err(format!("端口采样包含无效协议：{other}")),
+            };
+            Ok(PortObservation {
+                protocol,
                 address: row.address,
                 port: row.port,
                 pid: row.pid,
                 owner_id,
                 process_name,
                 executable_path,
-            }
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>, String>>()?;
     let report = PortMonitorSnapshot {
         captured_at: chrono::Utc::now().to_rfc3339(),
         listeners,
@@ -205,7 +217,7 @@ fn validate_ports(mut snapshot: PortMonitorSnapshot) -> Result<PortMonitorSnapsh
         return Err("监听端口超过 20,000 条，本次采样未采纳，保留上次基线".into());
     }
     for row in &mut snapshot.listeners {
-        if !matches!(row.protocol.as_str(), "TCP" | "UDP") || row.port == 0 {
+        if row.port == 0 {
             return Err("端口采样包含无效协议或端口，保留上次基线".into());
         }
         let (raw_address, scope) = row

@@ -94,7 +94,10 @@ fn reserve(id: &str) -> Result<(Job, Arc<AtomicBool>), String> {
     Ok((Job(id.into()), cancel))
 }
 #[tauri::command]
-pub fn materials_cancel(id: String) -> Result<bool, String> {
+pub fn materials_cancel(id: String) -> Result<bool, crate::error::AppError> {
+    materials_cancel_cmd_inner(id).map_err(crate::error::AppError::Network)
+}
+fn materials_cancel_cmd_inner(id: String) -> Result<bool, String> {
     let all = jobs().lock().map_err(|_| "任务锁失败")?;
     if let Some(cancel) = all.get(&id) {
         cancel.store(true, Ordering::Release);
@@ -837,6 +840,15 @@ pub async fn materials_search(
     id: String,
     request: MaterialSearchRequest,
     output: Channel<MaterialProgress>,
+) -> Result<MaterialSearchResult, crate::error::AppError> {
+    materials_search_cmd_inner(id, request, output)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn materials_search_cmd_inner(
+    id: String,
+    request: MaterialSearchRequest,
+    output: Channel<MaterialProgress>,
 ) -> Result<MaterialSearchResult, String> {
     if request.query.len() > 512
         || request.query.chars().count() > 128
@@ -1213,6 +1225,16 @@ pub async fn materials_export(
     id: String,
     request: MaterialExportRequest,
     output: Channel<MaterialProgress>,
+) -> Result<Option<MaterialExportResult>, crate::error::AppError> {
+    materials_export_cmd_inner(app, id, request, output)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn materials_export_cmd_inner(
+    app: tauri::AppHandle,
+    id: String,
+    request: MaterialExportRequest,
+    output: Channel<MaterialProgress>,
 ) -> Result<Option<MaterialExportResult>, String> {
     validate_export(&request)?;
     let (job, cancel) = reserve(&id)?;
@@ -1290,6 +1312,15 @@ pub async fn materials_copy_svg(
     asset: MaterialRef,
     size: u32,
     color: String,
+) -> Result<String, crate::error::AppError> {
+    materials_copy_svg_cmd_inner(asset, size, color)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn materials_copy_svg_cmd_inner(
+    asset: MaterialRef,
+    size: u32,
+    color: String,
 ) -> Result<String, String> {
     validate_export(&MaterialExportRequest {
         items: vec![asset.clone()],
@@ -1337,7 +1368,16 @@ fn sketch_pack(catalog: &Catalog) -> Result<Vec<u8>, String> {
 
 /// 把已缓存的图标库导出成手绘索引的输入包。不联网，未缓存时明确报错。
 #[tauri::command]
-pub async fn materials_sketch_pack(collection: String) -> Result<tauri::ipc::Response, String> {
+pub async fn materials_sketch_pack(
+    collection: String,
+) -> Result<tauri::ipc::Response, crate::error::AppError> {
+    materials_sketch_pack_cmd_inner(collection)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn materials_sketch_pack_cmd_inner(
+    collection: String,
+) -> Result<tauri::ipc::Response, String> {
     definition(&collection)?;
     let catalog = {
         let cached_in_memory = memory()
@@ -1369,7 +1409,14 @@ fn catalog_for(collection: &str) -> Result<Arc<Catalog>, String> {
 /// 按引用取回完整图标：手绘与相似结果先拿到 id，再补齐 SVG、许可与来源。
 /// 手绘结果来自内存索引，只有集合与名称，所以这里按集合取当前缓存，不用 revision 定位文件。
 #[tauri::command]
-pub async fn materials_resolve(items: Vec<MaterialRef>) -> Result<Vec<MaterialItem>, String> {
+pub async fn materials_resolve(
+    items: Vec<MaterialRef>,
+) -> Result<Vec<MaterialItem>, crate::error::AppError> {
+    materials_resolve_cmd_inner(items)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn materials_resolve_cmd_inner(items: Vec<MaterialRef>) -> Result<Vec<MaterialItem>, String> {
     if items.is_empty() || items.len() > 512 {
         return Err("图标数量无效".into());
     }
@@ -1404,6 +1451,16 @@ fn icon_notice(item: &MaterialItem) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn materials_copy_png(
+    window: tauri::WebviewWindow,
+    asset: MaterialRef,
+    long_edge: u32,
+    color: String,
+) -> Result<(), crate::error::AppError> {
+    materials_copy_png_cmd_inner(window, asset, long_edge, color)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn materials_copy_png_cmd_inner(
     window: tauri::WebviewWindow,
     asset: MaterialRef,
     long_edge: u32,

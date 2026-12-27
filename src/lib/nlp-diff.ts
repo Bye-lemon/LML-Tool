@@ -1,3 +1,4 @@
+import { diffArrays } from "diff";
 import type { TokenPiece } from "@/types/nlp";
 
 export type DiffGranularity = "line" | "word" | "character" | "token";
@@ -87,41 +88,25 @@ function compareUnits(a: Unit[], b: Unit[]): DiffPart[] {
         ...(item.id === undefined ? {} : { tokenIds: [item.id] }),
       });
   };
-  let prefix = 0;
-  while (prefix < a.length && prefix < b.length && a[prefix].key === b[prefix].key) {
-    push("equal", b[prefix], a[prefix]);
-    prefix++;
+  const hunks = diffArrays(a, b, { comparator: (left, right) => left.key === right.key });
+  let leftIndex = 0;
+  let rightIndex = 0;
+  for (const hunk of hunks) {
+    if (hunk.added) {
+      for (const item of hunk.value) {
+        push("insert", item);
+        rightIndex++;
+      }
+    } else if (hunk.removed) {
+      for (const item of hunk.value) {
+        push("delete", item);
+        leftIndex++;
+      }
+    } else {
+      for (let i = 0; i < hunk.value.length; i++) {
+        push("equal", b[rightIndex++], a[leftIndex++]);
+      }
+    }
   }
-  let suffix = 0;
-  while (
-    suffix < a.length - prefix &&
-    suffix < b.length - prefix &&
-    a[a.length - suffix - 1].key === b[b.length - suffix - 1].key
-  )
-    suffix++;
-  const n = a.length - prefix - suffix,
-    m = b.length - prefix - suffix;
-  if ((n + 1) * (m + 1) > 1_000_000) throw new Error("差异区域过大，请改用按行比较或缩小文本范围。");
-  const width = m + 1;
-  const table = new Uint32Array((n + 1) * width);
-  for (let i = n - 1; i >= 0; i--)
-    for (let j = m - 1; j >= 0; j--)
-      table[i * width + j] =
-        a[prefix + i].key === b[prefix + j].key
-          ? table[(i + 1) * width + j + 1] + 1
-          : Math.max(table[(i + 1) * width + j], table[i * width + j + 1]);
-  let i = 0,
-    j = 0;
-  while (i < n || j < m) {
-    if (i < n && j < m && a[prefix + i].key === b[prefix + j].key) {
-      push("equal", b[prefix + j], a[prefix + i]);
-      i++;
-      j++;
-    } else if (i < n && (j === m || table[(i + 1) * width + j] >= table[i * width + j + 1]))
-      push("delete", a[prefix + i++]);
-    else push("insert", b[prefix + j++]);
-  }
-  for (let index = b.length - suffix; index < b.length; index++)
-    push("equal", b[index], a[index - b.length + a.length]);
   return parts;
 }

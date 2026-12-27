@@ -17,7 +17,7 @@ it("assembles ordered pages and passes the first snapshot to subsequent reads", 
   mock.invoke.mockResolvedValueOnce(page(1)).mockResolvedValueOnce(page(null));
   const result = await readVectorPages("a", new AbortController().signal);
   expect(result.rows.map((row) => row.line)).toEqual([1, 2]);
-  expect(mock.invoke).toHaveBeenLastCalledWith("nlp_vector_page", { id: "a", offset: 1, snapshot: "v1" });
+  expect(mock.invoke).toHaveBeenLastCalledWith("nlp_vector_page", { id: "a", offset: 1, snapshot: "v1" }, undefined);
 });
 it("rejects stale snapshots, invalid cursors and incomplete results", async () => {
   for (const second of [page(null, "changed"), page(1), { ...page(null), rows: [] }]) {

@@ -35,8 +35,9 @@ pub(super) fn status() -> TaskDiagnosticsStatus {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
+#[serde(rename = "TaskDiagnostic")]
 struct Diagnostic {
     id: u64,
     kind: TaskKind,

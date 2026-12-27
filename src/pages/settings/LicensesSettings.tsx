@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getThirdPartyLicenses } from "@/lib/tauri-commands";
-import type { ThirdPartyLicenses, ThirdPartyPackage, ThirdPartyLicenseText } from "@/lib/generated/ipc-types";
+import type { ThirdPartyLicenses, ThirdPartyPackage, ThirdPartyLicenseText } from "@/lib/generated/specta-bindings";
 import { Search, X } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";

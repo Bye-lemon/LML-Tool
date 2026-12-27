@@ -18,7 +18,7 @@ import { filterVersionRows } from "@/components/development/workbench-model";
 import { OPERATION_LABELS } from "@/lib/development-workbench";
 import type { ManagedVersion } from "@/lib/development-versions";
 import { STATE_COPY } from "@/lib/state-copy";
-import type { WorkbenchPlan, WorkbenchTool } from "@/lib/generated/ipc-types";
+import type { WorkbenchPlan, WorkbenchTool } from "@/lib/generated/specta-bindings";
 
 /** 行内动作直接用动词加目标，避免“先选版本、再找按钮”。 */
 export const ACTION_VERB: Record<string, string> = {

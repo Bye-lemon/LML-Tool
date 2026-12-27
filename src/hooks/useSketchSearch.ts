@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { resolveMaterials } from "@/lib/materials";
+import { scheduleDebounced } from "@/lib/pacing";
 import { sketchClient } from "@/lib/sketch/client";
 import type { SketchMatch, SketchProgress, SketchStroke, SketchStyleFilter } from "@/lib/sketch/types";
-import type { MaterialCollection, MaterialItem } from "@/lib/generated/ipc-types";
+import type { MaterialCollection, MaterialItem } from "@/lib/generated/specta-bindings";
 
 /** 手绘结果每页 24 个字形，与卡片网格一屏四行左右。 */
 export const SKETCH_PAGE_SIZE = 24;
@@ -106,7 +107,7 @@ export function useSketchSearch({ active, catalogs, style, strokes, anchor, page
     if (status !== "ready" || fresh) return undefined;
     if (!anchor && !strokes.length) return undefined;
     let cancelled = false;
-    const timer = setTimeout(() => {
+    const cancel = scheduleDebounced(() => {
       const query = anchor
         ? sketchClient.similar(`${anchor.asset.collection}:${anchor.asset.name}`, style, MATCH_LIMIT)
         : sketchClient.query(strokes, style, MATCH_LIMIT);
@@ -122,7 +123,7 @@ export function useSketchSearch({ active, catalogs, style, strokes, anchor, page
     }, 140);
     return () => {
       cancelled = true;
-      clearTimeout(timer);
+      cancel();
     };
   }, [status, fresh, anchor, strokes, style, prepareKey]);
 

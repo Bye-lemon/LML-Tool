@@ -1,9 +1,9 @@
 //! DeepSeek API transport for dictation transcription and optional polish.
 use super::settings::{Scene, Settings};
-use crate::{bounded_http, llm};
+use crate::{bounded_http, llm, unified_config};
 use reqwest::multipart::{Form, Part};
 use reqwest::{RequestBuilder, StatusCode};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     future::Future,
@@ -21,11 +21,114 @@ const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 const CANCEL_POLL: Duration = Duration::from_millis(30);
 const MAX_API_KEY_BYTES: usize = 8192;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct ProviderStatus {
     pub ready: bool,
     pub model: String,
     pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
+#[serde(default)]
+pub struct VoiceProviderSettings {
+    /// "llm_service" reuses an entry from `[llm.services]`; "custom" uses independent credentials.
+    pub mode: String,
+    pub llm_service_id: String,
+    pub base_url: String,
+    pub api_key: String,
+    pub model: String,
+}
+
+impl Default for VoiceProviderSettings {
+    fn default() -> Self {
+        Self {
+            mode: "custom".into(),
+            llm_service_id: String::new(),
+            base_url: String::new(),
+            api_key: String::new(),
+            model: String::new(),
+        }
+    }
+}
+
+impl VoiceProviderSettings {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.mode != "custom" && self.mode != "llm_service" {
+            return Err("语音服务模式无效".into());
+        }
+        if self.mode == "llm_service" && self.llm_service_id.trim().is_empty() {
+            return Err("请选择要复用的模型服务".into());
+        }
+        Ok(())
+    }
+}
+
+pub fn load_provider_settings() -> Result<VoiceProviderSettings, String> {
+    if let Some(cfg) = unified_config::read_settings(
+        "voice_service",
+        "voice-service.json",
+        VoiceProviderSettings::validate,
+    )? {
+        return Ok(cfg);
+    }
+    // Zero-loss upgrade: if not yet configured independently, mirror the current LLM registry.
+    let registry = llm::load_registry()?;
+    if let Some((active_id, _)) = registry.resolved_active() {
+        return Ok(VoiceProviderSettings {
+            mode: "llm_service".into(),
+            llm_service_id: active_id.to_string(),
+            ..Default::default()
+        });
+    }
+    Ok(VoiceProviderSettings::default())
+}
+
+pub fn save_provider_settings(cfg: VoiceProviderSettings) -> Result<(), String> {
+    let normalized = VoiceProviderSettings {
+        mode: cfg.mode.trim().to_string(),
+        llm_service_id: cfg.llm_service_id.trim().to_string(),
+        base_url: cfg.base_url.trim().to_string(),
+        api_key: cfg.api_key.trim().to_string(),
+        model: cfg.model.trim().to_string(),
+    };
+    unified_config::update_settings(
+        "voice_service",
+        "voice-service.json",
+        VoiceProviderSettings::validate,
+        |_| Ok((normalized, ())),
+    )
+}
+
+fn resolve_llm_settings(cfg: &VoiceProviderSettings) -> Result<llm::LlmSettings, String> {
+    if cfg.mode == "llm_service" {
+        let id = cfg.llm_service_id.trim();
+        let registry = llm::load_registry()?;
+        let svc = registry.services.get(id).ok_or_else(|| {
+            format!("引用的模型服务「{id}」不存在，请到「设置 → AI 与集成 → 语音服务」重新选择。")
+        })?;
+        return Ok(svc.clone().into_settings());
+    }
+    Ok(llm::LlmSettings {
+        base_url: cfg.base_url.clone(),
+        api_key: cfg.api_key.clone(),
+        model: cfg.model.clone(),
+    })
+}
+
+pub async fn test_provider_connection(
+    cfg: &VoiceProviderSettings,
+) -> Result<llm::LlmConnectionTestResult, String> {
+    let resolved = resolve_llm_settings(cfg)?;
+    if let Err(err) = endpoints(&resolved.base_url) {
+        return Ok(llm::LlmConnectionTestResult {
+            success: false,
+            connectivity: "URL 不兼容".into(),
+            auth: "—".into(),
+            model: resolved.model,
+            detail: err,
+        });
+    }
+    llm::test_connection(&resolved).await
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,7 +141,15 @@ struct DeepSeekConfig {
 
 impl DeepSeekConfig {
     fn load() -> Result<Self, String> {
-        let settings = llm::load_settings()?;
+        let stored = unified_config::read_settings(
+            "voice_service",
+            "voice-service.json",
+            VoiceProviderSettings::validate,
+        )?;
+        let settings = match stored {
+            Some(cfg) => resolve_llm_settings(&cfg)?,
+            None => llm::load_settings()?,
+        };
         Self::from_llm_settings(&settings)
     }
 
@@ -46,13 +157,13 @@ impl DeepSeekConfig {
         let raw_base = settings.base_url.trim();
         if raw_base.is_empty() {
             return Err(
-                "尚未配置 DeepSeek 接口地址，请到「设置 → AI 与集成 → 模型服务」填写。".into(),
+                "尚未配置 DeepSeek 接口地址，请到「设置 → AI 与集成 → 语音服务」填写。".into(),
             );
         }
         let api_key = settings.api_key.trim();
         if api_key.is_empty() {
             return Err(
-                "尚未配置 DeepSeek API Key，请到「设置 → AI 与集成 → 模型服务」填写。".into(),
+                "尚未配置 DeepSeek API Key，请到「设置 → AI 与集成 → 语音服务」填写。".into(),
             );
         }
         if api_key.len() > MAX_API_KEY_BYTES || api_key.chars().any(char::is_control) {

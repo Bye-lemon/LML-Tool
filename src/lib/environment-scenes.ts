@@ -1,4 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 export type WifiSsidOperator = "equals" | "not_equals" | "in" | "not_in";
 export interface WifiTrigger {
   enabled: boolean;
@@ -64,16 +65,22 @@ export interface SceneRun {
   warning: string | null;
 }
 export const sceneApi = {
-  list: () => invoke<{ scenes: EnvironmentScene[] }>("list_environment_scenes"),
-  save: (scene: EnvironmentScene) => invoke<void>("save_environment_scene", { scene }),
-  remove: (id: string) => invoke<void>("delete_environment_scene", { id }),
-  preview: (scene: EnvironmentScene) => invoke<ScenePreview>("preview_environment_scene", { scene }),
-  apply: (token: string, remember = false) => invoke<SceneResult>("apply_environment_scene", { token, remember }),
-  run: () => invoke<SceneRun | null>("get_environment_scene_run"),
+  list: () =>
+    wrapSpecta(spectaCommands.listEnvironmentScenes()) as Promise<{
+      scenes: EnvironmentScene[];
+      approvals: Record<string, string>;
+    }>,
+  save: (scene: EnvironmentScene) => wrapSpectaVoid(spectaCommands.saveEnvironmentScene(scene)),
+  remove: (id: string) => wrapSpectaVoid(spectaCommands.deleteEnvironmentScene(id)),
+  preview: (scene: EnvironmentScene) =>
+    wrapSpecta(spectaCommands.previewEnvironmentScene(scene)) as Promise<ScenePreview>,
+  apply: (token: string, remember = false) =>
+    wrapSpecta(spectaCommands.applyEnvironmentScene(token, remember)) as Promise<SceneResult>,
+  run: () => wrapSpecta(spectaCommands.getEnvironmentSceneRun()) as Promise<SceneRun | null>,
 };
 export const wifiTriggerApi = {
-  status: () => invoke<WifiTriggerStatus>("get_wifi_trigger_status"),
+  status: () => wrapSpecta(spectaCommands.getWifiTriggerStatus()) as Promise<WifiTriggerStatus>,
 };
 export const wifiSsidApi = {
-  options: () => invoke<WifiSsidOptions>("list_wifi_ssid_options"),
+  options: () => wrapSpecta(spectaCommands.listWifiSsidOptions()),
 };

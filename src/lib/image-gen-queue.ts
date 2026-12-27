@@ -1,5 +1,6 @@
-import { invokeCommand as invoke } from "@/lib/command-error";
-import type { GeneratedImageDto, ImageGenRequestDto, ImageEditRequestDto } from "@/lib/tauri-commands";
+import type { ImageGenRequestDto, ImageEditRequestDto } from "@/lib/tauri-commands";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 export type QueuedImageRequest =
   { mode: "generate"; request: ImageGenRequestDto } | { mode: "edit"; request: ImageEditRequestDto };
 export interface QueuedImageTask {
@@ -13,17 +14,21 @@ export interface QueuedImageTask {
   retry_of: string | null;
   results: { path: string; output_format: string; revised_prompt: string | null }[];
 }
-export const listImageGenTasks = () => invoke<QueuedImageTask[]>("list_image_gen_tasks");
-export const enqueueImageGenTask = (id: string, request: QueuedImageRequest, retryOf: string | null = null) =>
-  invoke<QueuedImageTask>("enqueue_image_gen_task", { id, request, retryOf });
-export const cancelImageGenTask = (id: string) => invoke<void>("cancel_image_gen_task", { id });
-export const readImageGenTaskResults = (id: string) =>
-  invoke<GeneratedImageDto[]>("read_image_gen_task_results", { id });
-export const listImageGenFavorites = () => invoke<string[]>("list_image_gen_favorites");
+export const listImageGenTasks = (): Promise<QueuedImageTask[]> =>
+  wrapSpecta(spectaCommands.listImageGenTasks()) as Promise<QueuedImageTask[]>;
+export const enqueueImageGenTask = (
+  id: string,
+  request: QueuedImageRequest,
+  retryOf: string | null = null,
+): Promise<QueuedImageTask> =>
+  wrapSpecta(spectaCommands.enqueueImageGenTask(id, request, retryOf)) as Promise<QueuedImageTask>;
+export const cancelImageGenTask = (id: string) => wrapSpectaVoid(spectaCommands.cancelImageGenTask(id));
+export const readImageGenTaskResults = (id: string) => wrapSpecta(spectaCommands.readImageGenTaskResults(id));
+export const listImageGenFavorites = () => wrapSpecta(spectaCommands.listImageGenFavorites());
 export const setImageGenFavorite = (id: string, path: string, value: boolean) =>
-  invoke<void>("set_image_gen_favorite", { id, path, value });
+  wrapSpectaVoid(spectaCommands.setImageGenFavorite(id, path, value));
 export const readImageGenThumbnail = (id: string, path: string) =>
-  invoke<string>("read_image_gen_thumbnail", { id, path });
+  wrapSpecta(spectaCommands.readImageGenThumbnail(id, path));
 export interface ImageDeletePlan {
   id: string;
   result_path: string | null;
@@ -37,9 +42,9 @@ export interface ImageDeleteOutcome {
   warning: string | null;
 }
 export const planImageGenDeletion = (id: string, resultPath: string | null = null) =>
-  invoke<ImageDeletePlan>("plan_image_gen_deletion", { id, resultPath });
-export const deleteImageGenHistory = (expected: ImageDeletePlan) =>
-  invoke<ImageDeleteOutcome>("delete_image_gen_history", { expected });
+  wrapSpecta(spectaCommands.planImageGenDeletion(id, resultPath));
+export const deleteImageGenHistory = (expected: ImageDeletePlan): Promise<ImageDeleteOutcome> =>
+  wrapSpecta(spectaCommands.deleteImageGenHistory(expected)) as Promise<ImageDeleteOutcome>;
 export const imageTaskLabels: Record<QueuedImageTask["state"], string> = {
   queued: "排队中",
   running: "请求已提交",

@@ -339,8 +339,8 @@ describe("启用开关与服务状态", () => {
     expect(refresh).toBeTruthy();
     await user.click(refresh!);
     await waitFor(() => expect(api.getVoiceProviderStatus.mock.calls.length).toBeGreaterThan(before));
-    const link = screen.getByRole("link", { name: /打开模型服务设置/ });
-    expect(link).toHaveAttribute("href", "/settings/ai?tab=automation");
+    const link = screen.getByRole("link", { name: /打开语音服务设置/ });
+    expect(link).toHaveAttribute("href", "/settings/ai?tab=voice");
   });
 
   it("AC-5 启用且服务未就绪时禁止保存并显示原因", async () => {

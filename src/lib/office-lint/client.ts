@@ -1,3 +1,4 @@
+import { runWorkerTask } from "@/lib/worker-task";
 import { detectFormat, fixOfficeFile, lintOfficeFile, type LintProgress } from "./engine";
 import type { FileFormat, FixResult, LintReport } from "./types";
 import type { UnifiedFonts } from "./unified-fonts";
@@ -10,6 +11,7 @@ export interface OfficeLintRunOptions {
 }
 
 const ABORT_MESSAGE = "文档处理已取消。";
+const OFFICE_LINT_TIMEOUT_MS = 180_000;
 
 function createAbortError(): Error {
   const error = new Error(ABORT_MESSAGE);
@@ -22,54 +24,30 @@ function hasWorker(): boolean {
 }
 
 function runInWorker<T>(request: OfficeLintRequest, options: OfficeLintRunOptions = {}): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const { signal, onProgress } = options;
-    if (signal?.aborted) {
-      reject(createAbortError());
-      return;
-    }
-    let worker: Worker;
-    try {
-      worker = new Worker(new URL("./office-lint.worker.ts", import.meta.url), { type: "module" });
-    } catch (error) {
-      reject(error instanceof Error ? error : new Error(String(error)));
-      return;
-    }
-    let settled = false;
-    const finish = (value?: T, error?: unknown) => {
-      if (settled) return;
-      settled = true;
-      signal?.removeEventListener("abort", onAbort);
-      worker.terminate();
-      if (error !== undefined) reject(error);
-      else resolve(value as T);
-    };
-    const onAbort = () => finish(undefined, createAbortError());
-    signal?.addEventListener("abort", onAbort, { once: true });
-    worker.onmessage = (event: MessageEvent<OfficeLintResponse>) => {
-      if (settled) return;
-      const message = event.data;
-      if (message.kind === "progress") {
-        onProgress?.(message.progress);
-        return;
-      }
-      if (message.kind === "result") {
-        finish(message.result as T);
-        return;
-      }
-      const error = new Error(message.message);
-      error.name = message.name || "Error";
-      finish(undefined, error);
-    };
-    worker.onerror = (event) => {
-      finish(undefined, new Error(event.message || "后台检查线程失败。"));
-    };
-    try {
-      worker.postMessage(request);
-    } catch (error) {
-      finish(undefined, error);
-    }
-  });
+  return runWorkerTask<T, OfficeLintResponse>(
+    () => new Worker(new URL("./office-lint.worker.ts", import.meta.url), { type: "module" }),
+    request,
+    {
+      signal: options.signal,
+      timeoutMs: OFFICE_LINT_TIMEOUT_MS,
+      cancelled: createAbortError,
+      timedOut: "文档处理超时，请缩小文件或重试。",
+      failed: (event) => event.message || "后台检查线程失败。",
+      onMessage: (message, finish) => {
+        if (message.kind === "progress") {
+          options.onProgress?.(message.progress);
+          return;
+        }
+        if (message.kind === "result") {
+          finish(message.result as T);
+          return;
+        }
+        const error = new Error(message.message);
+        error.name = message.name || "Error";
+        finish(undefined, error);
+      },
+    },
+  );
 }
 
 /** Detects the file format on the Worker thread; falls back to the current thread when unavailable. */

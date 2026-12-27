@@ -31,6 +31,7 @@ function shippedPackages() {
     "cargo",
     [
       "tree",
+      "--locked",
       "--target",
       "x86_64-pc-windows-msvc",
       "--edges",
@@ -126,9 +127,11 @@ function main() {
   for (const group of ordered) {
     lines.push(`### ${labelOf(group)}`, "");
     lines.push(`适用组件：${group.users.join("、")}`, "");
-    lines.push("````text");
-    lines.push(group.text.replace(/`{4,}/g, "````"));
-    lines.push("````", "");
+    const maxBackticks = Math.max(0, ...(group.text.match(/`+/g) ?? []).map((s) => s.length));
+    const fence = "`".repeat(Math.max(4, maxBackticks + 1));
+    lines.push(`${fence}text`);
+    lines.push(group.text);
+    lines.push(fence, "");
   }
   if (missing.length > 0) {
     lines.push("## 未随包提供许可证文件的组件", "");

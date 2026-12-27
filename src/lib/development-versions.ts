@@ -1,4 +1,4 @@
-import type { WorkbenchFact } from "@/lib/generated/ipc-types";
+import type { WorkbenchFact } from "@/lib/generated/specta-bindings";
 
 export interface ManagedVersion {
   version: string;

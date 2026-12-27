@@ -12,7 +12,7 @@ pub(super) const EMBEDDING_FILES: [&str; 4] = [
     "onnx/model_quantized.onnx",
 ];
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, specta::Type)]
 pub struct CacheSettings {
     pub directory: String,
 }
@@ -33,13 +33,16 @@ pub(crate) fn cache_root() -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-pub fn nlp_cache_settings() -> Result<CacheSettings, String> {
+pub fn nlp_cache_settings() -> Result<CacheSettings, crate::error::AppError> {
+    nlp_cache_settings_cmd_inner().map_err(crate::error::AppError::Io)
+}
+fn nlp_cache_settings_cmd_inner() -> Result<CacheSettings, String> {
     Ok(CacheSettings {
         directory: cache_root()?.to_string_lossy().into_owned(),
     })
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 pub struct CacheMigrationPlan {
     pub source: String,
     pub destination: String,
@@ -108,8 +111,10 @@ fn plan(source: &Path, destination: &Path) -> Result<CacheMigrationPlan, String>
                     regular(&model.path(), true)?;
                     for name in EMBEDDING_FILES {
                         let path = model.path().join(name);
-                        if path.parent().unwrap().exists() {
-                            regular(path.parent().unwrap(), true)?;
+                        if let Some(parent) = path.parent() {
+                            if parent.exists() {
+                                regular(parent, true)?;
+                            }
                         }
                         for path in [path.clone(), path.with_extension("sha256")] {
                             if path.exists() {
@@ -160,8 +165,10 @@ fn plan(source: &Path, destination: &Path) -> Result<CacheMigrationPlan, String>
             ancestor = parent.parent();
         }
         let data = fs::read(&input).map_err(|e| e.to_string())?;
-        if output.parent().unwrap().exists() {
-            regular(output.parent().unwrap(), true)?;
+        if let Some(parent) = output.parent() {
+            if parent.exists() {
+                regular(parent, true)?;
+            }
         }
         if output.exists() {
             regular(&output, false)?;
@@ -189,8 +196,9 @@ fn copy_verified(plan: &CacheMigrationPlan) -> Result<(), String> {
     for relative in &plan.files {
         let from = Path::new(&plan.source).join(relative);
         let to = Path::new(&plan.destination).join(relative);
-        fs::create_dir_all(to.parent().unwrap()).map_err(|e| e.to_string())?;
-        regular(to.parent().unwrap(), true)?;
+        let to_parent = to.parent().ok_or("无效目标缓存路径")?;
+        fs::create_dir_all(to_parent).map_err(|e| e.to_string())?;
+        regular(to_parent, true)?;
         let data = fs::read(&from).map_err(|e| e.to_string())?;
         if !to.exists() {
             use std::io::Write;
@@ -221,13 +229,30 @@ fn copy_verified(plan: &CacheMigrationPlan) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn nlp_preview_cache_migration(directory: String) -> Result<CacheMigrationPlan, String> {
+pub async fn nlp_preview_cache_migration(
+    directory: String,
+) -> Result<CacheMigrationPlan, crate::error::AppError> {
+    nlp_preview_cache_migration_cmd_inner(directory)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn nlp_preview_cache_migration_cmd_inner(
+    directory: String,
+) -> Result<CacheMigrationPlan, String> {
     let _guard = super::nlp::DOWNLOAD.lock().await;
     crate::blocking::run(move || plan(&cache_root()?, Path::new(&directory))).await?
 }
 
 #[tauri::command]
 pub async fn nlp_apply_cache_migration(
+    directory: String,
+    digest: String,
+) -> Result<CacheSettings, crate::error::AppError> {
+    nlp_apply_cache_migration_cmd_inner(directory, digest)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn nlp_apply_cache_migration_cmd_inner(
     directory: String,
     digest: String,
 ) -> Result<CacheSettings, String> {

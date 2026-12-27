@@ -31,7 +31,11 @@ import { developmentKeys, useDevelopmentOperations, useDevelopmentScan } from "@
 import { downloadDevelopmentReport, isDevelopmentOperationActive, toolHealth } from "@/lib/development-workbench";
 import { STATE_COPY } from "@/lib/state-copy";
 import * as api from "@/lib/development-workbench-api";
-import type { WorkbenchOperation, WorkbenchSource, WorkbenchTool } from "@/lib/generated/ipc-types";
+import type {
+  WorkbenchOperation,
+  WorkbenchSource_Serialize as WorkbenchSource,
+  WorkbenchTool,
+} from "@/lib/generated/specta-bindings";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 type Tab = "tools" | "sources";

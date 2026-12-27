@@ -1,15 +1,20 @@
 import { Channel } from "@tauri-apps/api/core";
-import { invokeCommand } from "@/lib/command-error";
 import { isTauriRuntime } from "@/lib/tools-constants";
 import { cancelMaterialTask } from "@/lib/materials";
 import type {
   MaterialExportResult,
-  MaterialImage,
-  MaterialImageProgress,
+  MaterialImage_Serialize as MaterialImage,
+  MaterialImageProgress_Serialize as MaterialImageProgress,
   MaterialImageSearchRequest,
-  MaterialImageSearchResult,
-} from "@/lib/generated/ipc-types";
-export type { MaterialImage, MaterialImageProgress, MaterialImageSearchResult } from "@/lib/generated/ipc-types";
+  MaterialImageSearchResult_Serialize as MaterialImageSearchResult,
+} from "@/lib/generated/specta-bindings";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
+export type {
+  MaterialImage_Serialize as MaterialImage,
+  MaterialImageProgress_Serialize as MaterialImageProgress,
+  MaterialImageSearchResult_Serialize as MaterialImageSearchResult,
+} from "@/lib/generated/specta-bindings";
 
 export function imageLicenseLabel(item: MaterialImage) {
   if (item.license === "unsplash") return "Unsplash License";
@@ -33,15 +38,15 @@ function desktop() {
 }
 export async function getMaterialImageSourceStatus(): Promise<boolean> {
   desktop();
-  return invokeCommand("materials_images_source_status");
+  return wrapSpecta(spectaCommands.materialsImagesSourceStatus());
 }
 export async function setUnsplashAccessKey(accessKey: string): Promise<void> {
   desktop();
-  return invokeCommand("materials_images_set_access_key", { accessKey });
+  return wrapSpectaVoid(spectaCommands.materialsImagesSetAccessKey(accessKey));
 }
 export async function removeUnsplashAccessKey(): Promise<void> {
   desktop();
-  return invokeCommand("materials_images_remove_access_key");
+  return wrapSpectaVoid(spectaCommands.materialsImagesRemoveAccessKey());
 }
 export async function searchMaterialImages(
   request: MaterialImageSearchRequest,
@@ -55,7 +60,7 @@ export async function searchMaterialImages(
   };
   signal.addEventListener("abort", cancel, { once: true });
   try {
-    const result = await invokeCommand<MaterialImageSearchResult>("materials_images_search", { id, request });
+    const result = await wrapSpecta(spectaCommands.materialsImagesSearch(id, request));
     signal.throwIfAborted();
     return result;
   } finally {
@@ -76,5 +81,5 @@ export async function exportMaterialImages(
     licenseVersion: item.licenseVersion,
     licenseUrl: item.licenseUrl ?? "",
   }));
-  return invokeCommand("materials_images_export", { id, request: { items }, output });
+  return wrapSpecta(spectaCommands.materialsImagesExport(id, { items }, output));
 }

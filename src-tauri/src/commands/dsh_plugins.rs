@@ -10,6 +10,7 @@ use crate::dsh_plugins::{
     self, ApplyRequestDto, PluginInventoryDto, PluginPlanDto, PluginRunDto, PluginRunEvent,
     PluginUpdateSettings, PluginVersionDto, RollbackCheckpointDto, RuntimeProcessDto,
 };
+use crate::error::AppError;
 use crate::task_manager::TaskError;
 
 #[tauri::command]
@@ -26,18 +27,22 @@ pub fn dsh_plugins_settings_token() -> String {
 pub fn dsh_plugins_save_settings(
     settings: PluginUpdateSettings,
     confirm_token: String,
-) -> Result<PluginUpdateSettings, String> {
+) -> Result<PluginUpdateSettings, AppError> {
     let res = dsh_plugins::save_settings_confirmed(settings, &confirm_token);
     match &res {
         Ok(_) => audit_command_ok("dsh_plugins_save_settings", json!({})),
         Err(err) => audit_command_err("dsh_plugins_save_settings", json!({}), err),
     }
-    res
+    res.map_err(AppError::InvalidInput)
 }
 
 #[tauri::command]
-pub async fn dsh_plugins_inventory(profile: Option<String>) -> Result<PluginInventoryDto, String> {
-    dsh_plugins::inventory(profile.as_deref()).await
+pub async fn dsh_plugins_inventory(
+    profile: Option<String>,
+) -> Result<PluginInventoryDto, AppError> {
+    dsh_plugins::inventory(profile.as_deref())
+        .await
+        .map_err(AppError::Internal)
 }
 
 #[tauri::command]
@@ -46,31 +51,36 @@ pub async fn dsh_plugins_versions(
     name: String,
     installed: String,
     min_release_age_hours: f64,
-) -> Result<Vec<PluginVersionDto>, String> {
-    dsh_plugins::versions(profile.as_deref(), &name, &installed, min_release_age_hours).await
+) -> Result<Vec<PluginVersionDto>, AppError> {
+    dsh_plugins::versions(profile.as_deref(), &name, &installed, min_release_age_hours)
+        .await
+        .map_err(AppError::Network)
 }
 
 #[tauri::command]
 pub async fn dsh_plugins_plan(
     request: dsh_plugins::PlanRequestDto,
-) -> Result<PluginPlanDto, String> {
-    dsh_plugins::plan(request).await
+) -> Result<PluginPlanDto, AppError> {
+    dsh_plugins::plan(request).await.map_err(AppError::Internal)
 }
 
 #[tauri::command]
 pub async fn dsh_plugins_processes(
     profile: Option<String>,
-) -> Result<Vec<RuntimeProcessDto>, String> {
-    dsh_plugins::running_processes(profile.as_deref())
+) -> Result<Vec<RuntimeProcessDto>, AppError> {
+    dsh_plugins::running_processes(profile.as_deref()).map_err(AppError::Internal)
 }
 
 #[tauri::command]
 pub async fn dsh_plugins_apply_token(
     profile: String,
     plugins: Vec<String>,
-) -> Result<String, String> {
+) -> Result<String, AppError> {
     // 令牌按 apply 实际安装的规范化列表生成；规范化要读清单（会查 registry），放到阻塞线程。
-    crate::blocking::run(move || dsh_plugins::apply_confirm_token(&profile, &plugins)).await?
+    crate::blocking::run(move || dsh_plugins::apply_confirm_token(&profile, &plugins))
+        .await
+        .map_err(AppError::Internal)?
+        .map_err(AppError::InvalidInput)
 }
 
 /// 安装与回滚共用：把一次运行登记成后台活动，面板里能看见也能取消。
@@ -111,7 +121,7 @@ fn phase_label(phase: &str) -> &'static str {
 pub async fn dsh_plugins_apply(
     request: ApplyRequestDto,
     on_event: tauri::ipc::Channel<PluginRunEvent>,
-) -> Result<PluginRunDto, String> {
+) -> Result<PluginRunDto, AppError> {
     let subject = format!("{}|{}", request.profile, request.plugins.join(","));
     let control = dsh_plugins::RunControl::new();
     let activity = begin_run_activity("DSH 插件安装", &control);
@@ -135,7 +145,7 @@ pub async fn dsh_plugins_apply(
         Err(error) => Err(error),
     };
     finish_run_activity(activity, verdict);
-    let res = outcome?;
+    let res = outcome.map_err(AppError::Internal)?;
     match &res {
         Ok(run) => audit_command_ok(
             "dsh_plugins_apply",
@@ -143,7 +153,7 @@ pub async fn dsh_plugins_apply(
         ),
         Err(err) => audit_command_err("dsh_plugins_apply", json!({ "subject": subject }), err),
     }
-    res
+    res.map_err(AppError::Internal)
 }
 
 /// 页面「取消安装」按钮：停止当前那次运行里所有命令的进程树。
@@ -163,7 +173,7 @@ pub async fn dsh_plugins_rollback(
     snapshot: String,
     confirm_token: String,
     on_event: tauri::ipc::Channel<PluginRunEvent>,
-) -> Result<PluginRunDto, String> {
+) -> Result<PluginRunDto, AppError> {
     let control = dsh_plugins::RunControl::new();
     let activity = begin_run_activity("DSH 插件回滚", &control);
     let mirror = Arc::clone(&activity);
@@ -185,7 +195,7 @@ pub async fn dsh_plugins_rollback(
         Err(error) => Err(error),
     };
     finish_run_activity(activity, verdict);
-    let res = outcome?;
+    let res = outcome.map_err(AppError::Internal)?;
     match &res {
         Ok(run) => audit_command_ok(
             "dsh_plugins_rollback",
@@ -197,14 +207,14 @@ pub async fn dsh_plugins_rollback(
             err,
         ),
     }
-    res
+    res.map_err(AppError::Internal)
 }
 
 #[tauri::command]
 pub fn dsh_plugins_snapshots(
     profile: Option<String>,
-) -> Result<Vec<RollbackCheckpointDto>, String> {
-    dsh_plugins::snapshots(profile.as_deref())
+) -> Result<Vec<RollbackCheckpointDto>, AppError> {
+    dsh_plugins::snapshots(profile.as_deref()).map_err(AppError::Io)
 }
 
 #[tauri::command]

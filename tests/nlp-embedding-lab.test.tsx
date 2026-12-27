@@ -173,7 +173,7 @@ it("provides three workspaces, blank inputs and only cached model selection for 
   expect(formControl(screen.getByLabelText("逐行语料"))).toHaveValue("");
   expect(screen.getByRole("button", { name: "向量化并保存" })).toBeDisabled();
   expect(formControl(screen.getByLabelText("建库模型"))).toHaveTextContent("暂无完整缓存");
-  await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("nlp_vector_list"));
+  await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("nlp_vector_list", undefined, undefined));
 });
 it("builds passages once with source-line metadata and persists only completed vectors", async () => {
   render(<EmbeddingLabPage />);
@@ -260,7 +260,7 @@ it("requires a concrete impact confirmation before deleting a collection", async
   fireEvent.click(screen.getByRole("button", { name: "删除向量库" }));
   fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
   await waitFor(() =>
-    expect(mocks.invoke).toHaveBeenCalledWith("nlp_vector_remove", { id: collection.id, expectedCount: 2 }),
+    expect(mocks.invoke).toHaveBeenCalledWith("nlp_vector_remove", { id: collection.id, expectedCount: 2 }, undefined),
   );
 });
 it("shows explicit desktop requirement while preserving browser input validation", async () => {
@@ -312,7 +312,7 @@ it.each(["models", "build"] as const)("opens legacy %s draft in the merged model
   expect(screen.getByRole("radio", { name: "向量建库" })).toHaveAttribute("aria-checked", "true");
   expect(screen.queryByRole("region", { name: "Embedding 模型管理" })).not.toBeInTheDocument();
   expect(formControl(screen.getByLabelText("逐行语料"))).toBeInTheDocument();
-  await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("nlp_vector_list"));
+  await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("nlp_vector_list", undefined, undefined));
   expect(mocks.encode).not.toHaveBeenCalled();
 });
 
@@ -326,5 +326,5 @@ it("selects a cached model without exposing management controls", async () => {
   expect(formControl(screen.getByLabelText("建库模型"))).toHaveValue(EMBEDDING_MODELS[1].id);
   expect(formControl(screen.getByLabelText("逐行语料"))).toHaveValue("保留的语料");
   expect(mocks.encode).not.toHaveBeenCalled();
-  await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("nlp_vector_list"));
+  await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("nlp_vector_list", undefined, undefined));
 });

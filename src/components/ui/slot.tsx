@@ -8,15 +8,18 @@ function mergeRefs<T>(...refs: Array<React.Ref<T> | undefined>): React.Ref<T> | 
   return (node: T) => {
     for (const ref of active) {
       if (typeof ref === "function") ref(node);
-      else (ref as React.MutableRefObject<T | null>).current = node;
+      else (ref as React.RefObject<T | null>).current = node;
     }
   };
 }
 
-type SlotProps = React.HTMLAttributes<HTMLElement> & { children?: React.ReactNode };
+type SlotProps = React.HTMLAttributes<HTMLElement> & {
+  children?: React.ReactNode;
+  ref?: React.Ref<HTMLElement>;
+};
 
 /** Minimal Slot: merge the wrapper props and ref into its single child. */
-export const Slot = React.forwardRef<HTMLElement, SlotProps>(({ children, ...props }, ref) => {
+export function Slot({ children, ref, ...props }: SlotProps) {
   if (!React.isValidElement(children)) return null;
   const child = children as React.ReactElement<Record<string, unknown> & { ref?: React.Ref<unknown> }>;
   const childProps = child.props;
@@ -27,5 +30,4 @@ export const Slot = React.forwardRef<HTMLElement, SlotProps>(({ children, ...pro
     style: { ...props.style, ...(childProps.style as React.CSSProperties | undefined) },
     ref: mergeRefs(ref as React.Ref<unknown>, childProps.ref),
   } as never);
-});
-Slot.displayName = "Slot";
+}

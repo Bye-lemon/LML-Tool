@@ -1,6 +1,8 @@
 import { Channel } from "@tauri-apps/api/core";
-import { invokeModelToolchain } from "@/lib/model-toolchain-command";
 import type { HubSource } from "@/lib/model-resources";
+import { commands as spectaCommands, type Value } from "@/lib/generated/specta-bindings";
+import { wrapSpecta } from "@/lib/command-error";
+import { requireModelToolchainDesktop } from "@/lib/model-toolchain-command";
 
 export type WeightDtype = "auto" | "bf16" | "fp16" | "fp32";
 export type KvCacheDtype = "auto" | "bf16" | "fp16" | "fp8";
@@ -166,50 +168,29 @@ export interface MemorySweep {
   recommendedGpuMemory?: number;
 }
 
-export async function modelMemorySweep(request: MemoryEstimateRequest): Promise<MemorySweep> {
-  const onProgress = new Channel<unknown>();
+function callModelMemory<T>(action: string, request: object): Promise<T> {
+  requireModelToolchainDesktop();
+  const onProgress = new Channel<Value>();
   onProgress.onmessage = () => {};
-  return invokeModelToolchain<MemorySweep>("model_resources", {
-    request: { action: "memory-sweep", ...request },
-    onProgress,
-  });
+  return wrapSpecta(spectaCommands.modelResources({ action, ...request } as Value, onProgress)) as Promise<T>;
+}
+
+export async function modelMemorySweep(request: MemoryEstimateRequest): Promise<MemorySweep> {
+  return callModelMemory<MemorySweep>("memory-sweep", request);
 }
 
 export async function modelMemorySweepLocal(request: MemoryEstimateLocalRequest): Promise<MemorySweep> {
-  const onProgress = new Channel<unknown>();
-  onProgress.onmessage = () => {};
-  return invokeModelToolchain<MemorySweep>("model_resources", {
-    request: { action: "memory-sweep-local", ...request },
-    onProgress,
-  });
+  return callModelMemory<MemorySweep>("memory-sweep-local", request);
 }
 
 export async function modelMemoryEstimate(request: MemoryEstimateRequest): Promise<MemoryEstimate> {
-  // The shared model_resources command takes a progress channel even when it emits nothing.
-  const onProgress = new Channel<unknown>();
-  onProgress.onmessage = () => {};
-  return invokeModelToolchain<MemoryEstimate>("model_resources", {
-    request: { action: "memory-estimate", ...request },
-    onProgress,
-  });
+  return callModelMemory<MemoryEstimate>("memory-estimate", request);
 }
 
 export async function modelMemoryEstimateLocal(request: MemoryEstimateLocalRequest): Promise<MemoryEstimate> {
-  // The shared model_resources command takes a progress channel even when it emits nothing.
-  const onProgress = new Channel<unknown>();
-  onProgress.onmessage = () => {};
-  return invokeModelToolchain<MemoryEstimate>("model_resources", {
-    request: { action: "memory-estimate-local", ...request },
-    onProgress,
-  });
+  return callModelMemory<MemoryEstimate>("memory-estimate-local", request);
 }
 
 export async function modelMemoryFiles(request: MemoryFilesRequest): Promise<MemoryFiles> {
-  // The shared model_resources command takes a progress channel even when it emits nothing.
-  const onProgress = new Channel<unknown>();
-  onProgress.onmessage = () => {};
-  return invokeModelToolchain<MemoryFiles>("model_resources", {
-    request: { action: "memory-files", ...request },
-    onProgress,
-  });
+  return callModelMemory<MemoryFiles>("memory-files", request);
 }

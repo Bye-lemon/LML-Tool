@@ -30,7 +30,7 @@ pub fn do_restart_mcp_server(state: &McpState) -> Result<(), String> {
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_millis(120)).await;
             if let Err(e) = crate::mcp::run_server(s, rx).await {
-                eprintln!("MCP server error: {}", e);
+                crate::logging::error("mcp", format!("MCP server error: {e}"));
             }
         });
     }
@@ -39,12 +39,18 @@ pub fn do_restart_mcp_server(state: &McpState) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn get_general_settings() -> Result<GeneralSettings, String> {
+pub fn get_general_settings() -> Result<GeneralSettings, crate::error::AppError> {
+    get_general_settings_cmd_inner().map_err(crate::error::AppError::InvalidInput)
+}
+fn get_general_settings_cmd_inner() -> Result<GeneralSettings, String> {
     load_general_settings_checked()
 }
 
 #[tauri::command]
-pub fn update_general_settings(cfg: GeneralSettings) -> Result<(), String> {
+pub fn update_general_settings(cfg: GeneralSettings) -> Result<(), crate::error::AppError> {
+    update_general_settings_cmd_inner(cfg).map_err(crate::error::AppError::InvalidInput)
+}
+fn update_general_settings_cmd_inner(cfg: GeneralSettings) -> Result<(), String> {
     let res = save_general_settings(&cfg);
     match &res {
         Ok(()) => audit_command_ok("update_general_settings", json!({})),
@@ -60,17 +66,25 @@ pub fn quit_app(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-pub fn restart_mcp_server(state: tauri::State<McpState>) -> Result<(), String> {
+pub fn restart_mcp_server(state: tauri::State<McpState>) -> Result<(), crate::error::AppError> {
     let res = do_restart_mcp_server(&state);
     match &res {
         Ok(()) => audit_command_ok("restart_mcp_server", json!({})),
         Err(err) => audit_command_err("restart_mcp_server", json!({}), err),
     }
-    res
+    res.map_err(crate::error::AppError::Internal)
 }
 
 #[tauri::command]
 pub async fn save_mcp_settings_and_restart(
+    state: tauri::State<'_, McpState>,
+    cfg: GeneralSettings,
+) -> Result<(), crate::error::AppError> {
+    save_mcp_settings_and_restart_cmd_inner(state, cfg)
+        .await
+        .map_err(crate::error::AppError::InvalidInput)
+}
+async fn save_mcp_settings_and_restart_cmd_inner(
     state: tauri::State<'_, McpState>,
     cfg: GeneralSettings,
 ) -> Result<(), String> {
@@ -92,12 +106,18 @@ pub async fn save_mcp_settings_and_restart(
 }
 
 #[tauri::command]
-pub fn get_mcp_enabled() -> Result<bool, String> {
+pub fn get_mcp_enabled() -> Result<bool, crate::error::AppError> {
+    get_mcp_enabled_cmd_inner().map_err(crate::error::AppError::InvalidInput)
+}
+fn get_mcp_enabled_cmd_inner() -> Result<bool, String> {
     Ok(load_general_settings_checked()?.mcp_enabled)
 }
 
 #[tauri::command]
-pub fn toggle_mcp_server(state: tauri::State<McpState>) -> Result<bool, String> {
+pub fn toggle_mcp_server(state: tauri::State<McpState>) -> Result<bool, crate::error::AppError> {
+    toggle_mcp_server_cmd_inner(state).map_err(crate::error::AppError::InvalidInput)
+}
+fn toggle_mcp_server_cmd_inner(state: tauri::State<McpState>) -> Result<bool, String> {
     let mut settings = load_general_settings_checked()?;
     settings.mcp_enabled = !settings.mcp_enabled;
     if let Err(err) = save_general_settings(&settings).map_err(|e| e.to_string()) {
@@ -109,7 +129,7 @@ pub fn toggle_mcp_server(state: tauri::State<McpState>) -> Result<bool, String> 
         return Err(err);
     }
     let enabled = settings.mcp_enabled;
-    let restart_res = restart_mcp_server(state);
+    let restart_res = restart_mcp_server(state).map_err(String::from);
     match &restart_res {
         Ok(()) => audit_command_ok("toggle_mcp_server", json!({ "enabled": enabled })),
         Err(err) => audit_command_err("toggle_mcp_server", json!({ "enabled": enabled }), err),
@@ -118,7 +138,10 @@ pub fn toggle_mcp_server(state: tauri::State<McpState>) -> Result<bool, String> 
 }
 
 #[tauri::command]
-pub fn generate_mcp_auth_token() -> Result<String, String> {
+pub fn generate_mcp_auth_token() -> Result<String, crate::error::AppError> {
+    generate_mcp_auth_token_cmd_inner().map_err(crate::error::AppError::InvalidInput)
+}
+fn generate_mcp_auth_token_cmd_inner() -> Result<String, String> {
     use base64::Engine;
     let mut buf = [0u8; 24];
     getrandom::fill(&mut buf).map_err(|e| e.to_string())?;
@@ -144,7 +167,7 @@ pub fn get_mcp_tool_categories() -> Vec<McpToolCategory> {
 }
 
 #[tauri::command]
-pub fn show_main_window(app: tauri::AppHandle) -> Result<(), String> {
+pub fn show_main_window(app: tauri::AppHandle) -> Result<(), crate::error::AppError> {
     let result: Result<(), String> = (|| {
         let win = app
             .get_webview_window("main")
@@ -171,5 +194,5 @@ pub fn show_main_window(app: tauri::AppHandle) -> Result<(), String> {
         Ok(()) => audit_command_ok("show_main_window", json!({ "window": "main" })),
         Err(error) => audit_command_err("show_main_window", json!({ "window": "main" }), error),
     }
-    result
+    result.map_err(crate::error::AppError::Internal)
 }

@@ -5,7 +5,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { FormTextField } from "@/components/ui/form-text-field";
 import { Input } from "@/components/ui/input";
 import { Copy, Trash2 } from "@/components/ui/fluent-icons";
-import { forwardRef, useState } from "react";
+import { useState } from "react";
 
 import {
   ConfigDetailHeader,
@@ -17,7 +17,7 @@ import { EditableRuleTable } from "./EditableRuleTable";
 import { ec2FormSchema, type Ec2FormValues } from "./schemas";
 import { SecretInput } from "./SecretInput";
 import { nextUniqueId, parseEc2FormData, serializeEc2Form } from "./serialize";
-import type { ConfigFormHandle, ConfigFormProps } from "./types";
+import type { ConfigFormProps } from "./types";
 import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 
 function defaultEc2Tenants(data: Record<string, unknown>) {
@@ -117,10 +117,7 @@ function TenantMachines({ form: control, tenantIndex }: { form: FormModel<Ec2For
   );
 }
 
-export const Ec2ConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(function Ec2ConfigForm(
-  { initialData, onDirtyChange },
-  ref,
-) {
+export function Ec2ConfigForm({ initialData, onDirtyChange, ref }: ConfigFormProps) {
   const { form, reset } = useValidatedForm<Ec2FormValues>({
     schema: ec2FormSchema,
     defaultValues: { tenants: defaultEc2Tenants(initialData) },
@@ -309,4 +306,4 @@ export const Ec2ConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
       />
     </Form>
   );
-});
+}

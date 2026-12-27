@@ -3,8 +3,8 @@ import { Checkbox as UICheckbox, CheckboxIndicator } from "@ui-sdk/react/checkbo
 import { Check } from "@/components/ui/fluent-icons";
 import { cn } from "@/lib/utils";
 
-const Checkbox = React.forwardRef<HTMLButtonElement, React.ComponentProps<typeof UICheckbox>>(
-  ({ className, ...props }, ref) => (
+function Checkbox({ className, ref, ...props }: React.ComponentProps<typeof UICheckbox>) {
+  return (
     <UICheckbox
       ref={ref}
       className={cn(
@@ -17,8 +17,7 @@ const Checkbox = React.forwardRef<HTMLButtonElement, React.ComponentProps<typeof
         <Check className="h-3.5 w-3.5" />
       </CheckboxIndicator>
     </UICheckbox>
-  ),
-);
-Checkbox.displayName = "Checkbox";
+  );
+}
 
 export { Checkbox };

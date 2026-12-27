@@ -20,7 +20,7 @@ const CONTENTS_LIMIT: usize = 1024 * 1024;
 const README_RAW_LIMIT: usize = 2 * 1024 * 1024;
 const README_PREVIEW_MAX_BYTES: usize = 256 * 1024;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GhProxyReleaseAsset {
     pub name: String,
@@ -29,7 +29,7 @@ pub struct GhProxyReleaseAsset {
     pub browser_download_url: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GhProxyRelease {
     pub id: u64,
@@ -41,7 +41,7 @@ pub struct GhProxyRelease {
     pub assets: Vec<GhProxyReleaseAsset>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GhProxyRepoInspection {
     pub owner: String,
@@ -55,7 +55,7 @@ pub struct GhProxyRepoInspection {
     pub error_message: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GhProxyReadmeInspection {
     pub files: Vec<String>,
@@ -143,24 +143,25 @@ fn validate_proxy_domain(domain: Option<String>) -> Result<&'static str, String>
 }
 
 fn percent_encode_segment(segment: &str) -> String {
-    let mut out = String::with_capacity(segment.len());
-    for byte in segment.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            out.push(byte as char);
-        } else {
-            out.push('%');
-            out.push_str(&format!("{byte:02X}"));
-        }
+    let Ok(mut url) = reqwest::Url::parse("https://example.invalid") else {
+        return String::new();
+    };
+    if let Ok(mut segments) = url.path_segments_mut() {
+        segments.push(segment);
     }
-    out
+    url.path().trim_start_matches('/').to_string()
 }
 
 fn encode_path_segments(path: &str) -> String {
-    path.split('/')
-        .filter(|seg| !seg.is_empty())
-        .map(percent_encode_segment)
-        .collect::<Vec<_>>()
-        .join("/")
+    let Ok(mut url) = reqwest::Url::parse("https://example.invalid") else {
+        return String::new();
+    };
+    if let Ok(mut segments) = url.path_segments_mut() {
+        for seg in path.split('/').filter(|seg| !seg.is_empty()) {
+            segments.push(seg);
+        }
+    }
+    url.path().trim_start_matches('/').to_string()
 }
 
 fn is_rate_limited(status: Option<u16>, data: Option<&Value>) -> bool {
@@ -552,6 +553,16 @@ pub async fn inspect_github_repo(
     repo: String,
     tag: Option<String>,
     is_latest: Option<bool>,
+) -> Result<GhProxyRepoInspection, crate::error::AppError> {
+    inspect_github_repo_cmd_inner(owner, repo, tag, is_latest)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn inspect_github_repo_cmd_inner(
+    owner: String,
+    repo: String,
+    tag: Option<String>,
+    is_latest: Option<bool>,
 ) -> Result<GhProxyRepoInspection, String> {
     let owner = validate_repo_segment(&owner, "仓库所有者")?;
     let repo = validate_repo_segment(&repo, "仓库名称")?;
@@ -714,6 +725,17 @@ pub async fn inspect_github_repo(
 
 #[tauri::command]
 pub async fn inspect_github_readme(
+    owner: String,
+    repo: String,
+    branch: Option<String>,
+    path: Option<String>,
+    proxy_domain: Option<String>,
+) -> Result<GhProxyReadmeInspection, crate::error::AppError> {
+    inspect_github_readme_cmd_inner(owner, repo, branch, path, proxy_domain)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn inspect_github_readme_cmd_inner(
     owner: String,
     repo: String,
     branch: Option<String>,

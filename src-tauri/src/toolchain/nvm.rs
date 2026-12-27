@@ -100,7 +100,7 @@ fn node_path_under_nvm_symlink(symlink: Option<&str>) -> bool {
 }
 
 fn normalize_path(p: &str) -> String {
-    p.replace('/', "\\").to_lowercase()
+    super::path_util::normalize_path_key(p)
 }
 
 /// 解析 `nvm list` 输出：行首 `*` 或 `(Currently using ...)` 标记当前版本。

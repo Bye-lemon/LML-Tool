@@ -65,6 +65,7 @@ struct QueryOptions([INTERNET_PER_CONN_OPTIONW; 4]);
 impl Drop for QueryOptions {
     fn drop(&mut self) {
         for option in &self.0[1..] {
+            // SAFETY: `option.Value.pszValue.0` is a WinINet-allocated NUL-terminated UTF-16 string freed once on drop.
             unsafe {
                 let ptr = option.Value.pszValue.0;
                 if !ptr.is_null() {
@@ -106,6 +107,7 @@ pub(crate) fn read() -> Result<Snapshot, String> {
     ]);
     let mut query = list(&mut options.0);
     let mut size = query.dwSize;
+    // SAFETY: WinINet option list pointer and buffer length match the stack-allocated array.
     unsafe {
         InternetQueryOptionW(
             None,
@@ -164,6 +166,7 @@ fn write(snapshot: &Snapshot) -> Result<(), String> {
         },
     ];
     let value = list(&mut options);
+    // SAFETY: WinINet option list and referenced wide strings remain alive for the synchronous call.
     unsafe {
         InternetSetOptionW(
             None,

@@ -77,7 +77,7 @@ struct ConfigBackupPayload {
     frontend_prefs: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct ConfigBackupSectionPreview {
     pub id: String,
     pub label: String,
@@ -85,7 +85,7 @@ pub struct ConfigBackupSectionPreview {
     pub secret_hints: Vec<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct ConfigBackupPreview {
     pub format_version: u32,
     pub app_version: String,
@@ -95,7 +95,7 @@ pub struct ConfigBackupPreview {
     pub sections: Vec<ConfigBackupSectionPreview>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct ConfigBackupImportResult {
     pub mode: String,
     pub sections: Vec<String>,

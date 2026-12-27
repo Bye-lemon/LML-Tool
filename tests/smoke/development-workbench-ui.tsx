@@ -6,7 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { PageShell } from "@/components/layout/PageShell";
 import DevelopmentWorkbenchPage from "@/pages/toolchains/DevelopmentWorkbenchPage";
 import { developmentKeys } from "@/hooks/useDevelopmentWorkbench";
-import type { WorkbenchScan, WorkbenchSource } from "@/lib/generated/ipc-types";
+import type { WorkbenchScan, WorkbenchSource } from "@/lib/generated/specta-bindings";
 import "@/index.css";
 
 const client = new QueryClient({ defaultOptions: { queries: { enabled: false, staleTime: Infinity, retry: false } } });

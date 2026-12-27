@@ -1,20 +1,21 @@
-import { invokeCommand } from "@/lib/command-error";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 
 /** Establish the PDF-specific grant before reading; do not bypass it with a filename. */
 export async function readPdfPathBytes(path: string): Promise<Uint8Array> {
-  await invokeCommand("sync_pdf_read_allowlist", { path });
-  return new Uint8Array(await invokeCommand<ArrayBuffer>("read_pdf_binary", { path }));
+  await wrapSpectaVoid(spectaCommands.syncPdfReadAllowlist(path));
+  return new Uint8Array((await wrapSpecta(spectaCommands.readPdfBinary(path))) as ArrayBuffer);
 }
 
 /** The native picker establishes the backend path grant. */
 export function pickPdfFile() {
-  return invokeCommand<string | { path?: string } | null>("pick_pdf_file");
+  return wrapSpecta(spectaCommands.pickPdfFile());
 }
 
 export function consumeStartupPdf() {
-  return invokeCommand<string | null>("consume_startup_pdf");
+  return wrapSpecta(spectaCommands.consumeStartupPdf());
 }
 
 export function revealPdfInExplorer(path: string) {
-  return invokeCommand<void>("reveal_in_explorer", { path });
+  return wrapSpectaVoid(spectaCommands.revealInExplorer(path));
 }

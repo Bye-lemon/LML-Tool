@@ -68,8 +68,13 @@ const RULES = [
       /^eslint(\.[a-z]+)?\.config\.js$/.test(file) ||
       /^tsconfig(\.[a-z]+)?\.json$/.test(file),
   ),
-  scope("none", "Rust 改动由 cargo test --lib 覆盖，IPC 漂移由 ipc:check 拦截", (file) =>
+  scope("none", "Rust 改动与 IPC 漂移由 cargo test --lib（含 ipc_bindings::tests::bindings_are_current）覆盖", (file) =>
     file.startsWith("src-tauri/"),
+  ),
+  scope(
+    "subset",
+    "有 Vitest 测试直接导入的脚本，交给 vitest related 选择对应测试",
+    (file) => file === "scripts/affected-tests.mjs",
   ),
   scope("none", "脚本由自身入口与 test:hooks 覆盖", (file) => file.startsWith("scripts/")),
   scope(

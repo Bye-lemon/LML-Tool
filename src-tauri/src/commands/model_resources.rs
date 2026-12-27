@@ -15,7 +15,7 @@ mod hubs;
 #[path = "model_resources_library.rs"]
 mod library;
 #[path = "model_memory.rs"]
-mod memory;
+pub(crate) mod memory;
 #[path = "model_meta_cache.rs"]
 mod meta_cache;
 #[path = "model_resources_xet.rs"]
@@ -615,6 +615,14 @@ async fn download(
 pub async fn model_resources(
     request: Value,
     on_progress: tauri::ipc::Channel<Value>,
+) -> Result<Value, crate::error::AppError> {
+    model_resources_cmd_inner(request, on_progress)
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn model_resources_cmd_inner(
+    request: Value,
+    on_progress: tauri::ipc::Channel<Value>,
 ) -> Result<Value, String> {
     let on_progress = Some(on_progress);
     let transfer = matches!(
@@ -700,14 +708,8 @@ async fn execute(
                     return Err("模型类型标签无效".into());
                 }
                 tags.insert(key.into(), json!(values));
-                let temp = directory.join("model-tags.json.tmp");
-                regular_cache_path(&temp)?;
-                fs::write(
-                    &temp,
-                    serde_json::to_vec_pretty(&tags).map_err(|e| e.to_string())?,
-                )
-                .map_err(|e| e.to_string())?;
-                fs::rename(temp, path).map_err(|e| e.to_string())?;
+                let bytes = serde_json::to_vec_pretty(&tags).map_err(|e| e.to_string())?;
+                crate::atomic_file::write(&path, &bytes)?;
             }
             return Ok(json!(tags));
         }

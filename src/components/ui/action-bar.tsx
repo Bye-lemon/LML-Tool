@@ -10,57 +10,61 @@ type ActionBarProps = React.ComponentProps<typeof Toolbar> & {
   onEscapeKeyDown?: (event: React.KeyboardEvent<HTMLDivElement>) => void;
 };
 
-const ActionBar = React.forwardRef<HTMLDivElement, ActionBarProps>(
-  ({ open = true, inline: _inline, onOpenChange, onEscapeKeyDown, onKeyDown, ...props }, ref) => {
-    if (!open) return null;
-    return (
-      <Toolbar
-        ref={ref}
-        {...props}
-        onKeyDown={(event) => {
-          onKeyDown?.(event);
-          if (event.key !== "Escape" || event.defaultPrevented) return;
-          onEscapeKeyDown?.(event);
-          if (!event.defaultPrevented) onOpenChange?.(false);
-        }}
-      />
-    );
-  },
-);
-ActionBar.displayName = "ActionBar";
+function ActionBar({
+  open = true,
+  inline: _inline,
+  onOpenChange,
+  onEscapeKeyDown,
+  onKeyDown,
+  ref,
+  ...props
+}: ActionBarProps) {
+  if (!open) return null;
+  return (
+    <Toolbar
+      ref={ref}
+      {...props}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        onEscapeKeyDown?.(event);
+        if (!event.defaultPrevented) onOpenChange?.(false);
+      }}
+    />
+  );
+}
 
-const ActionBarGroup = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof ToolbarGroup>>(
-  ({ className, ...props }, ref) => (
-    <ToolbarGroup ref={ref} className={cn("flex flex-wrap items-center gap-1.5", className)} {...props} />
-  ),
-);
-ActionBarGroup.displayName = "ActionBarGroup";
+function ActionBarGroup({ className, ref, ...props }: React.ComponentProps<typeof ToolbarGroup>) {
+  return <ToolbarGroup ref={ref} className={cn("flex flex-wrap items-center gap-1.5", className)} {...props} />;
+}
 
-const ActionBarItem = React.forwardRef<
-  HTMLButtonElement,
-  Omit<React.ComponentProps<typeof ToolbarButton>, "className"> & {
-    className?: string;
-    variant?: "default" | "ghost" | "outline";
-    onSelect?: (event: React.MouseEvent<HTMLButtonElement>) => void;
-  }
->(({ className, variant = "default", onSelect, onClick, ...props }, ref) => (
-  <ToolbarButton
-    ref={ref}
-    {...props}
-    className={cn(buttonVariants({ variant: variant === "ghost" ? "ghost" : variant, size: "sm" }), className)}
-    onClick={(event) => {
-      onClick?.(event);
-      onSelect?.(event);
-    }}
-  />
-));
-ActionBarItem.displayName = "ActionBarItem";
+function ActionBarItem({
+  className,
+  variant = "default",
+  onSelect,
+  onClick,
+  ref,
+  ...props
+}: Omit<React.ComponentProps<typeof ToolbarButton>, "className"> & {
+  className?: string;
+  variant?: "default" | "ghost" | "outline";
+  onSelect?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+}) {
+  return (
+    <ToolbarButton
+      ref={ref}
+      {...props}
+      className={cn(buttonVariants({ variant: variant === "ghost" ? "ghost" : variant, size: "sm" }), className)}
+      onClick={(event) => {
+        onClick?.(event);
+        onSelect?.(event);
+      }}
+    />
+  );
+}
 
-const ActionBarSelection = React.forwardRef<HTMLSpanElement, React.ComponentPropsWithoutRef<"span">>(
-  ({ className, ...props }, ref) => (
-    <span ref={ref} className={cn("text-muted-foreground text-xs", className)} {...props} />
-  ),
-);
-ActionBarSelection.displayName = "ActionBarSelection";
+function ActionBarSelection({ className, ref, ...props }: React.ComponentProps<"span">) {
+  return <span ref={ref} className={cn("text-muted-foreground text-xs", className)} {...props} />;
+}
 
 export { ActionBar, ActionBarGroup, ActionBarItem, ActionBarSelection };

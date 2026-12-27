@@ -6,8 +6,8 @@ type TextareaProps = Omit<React.ComponentProps<"textarea">, "onSubmit"> & {
   onSubmit?: (value: string, details: unknown) => void;
 };
 
-const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ className, value, defaultValue, onChange, ...props }, ref) => (
+function Textarea({ className, value, defaultValue, onChange, ref, ...props }: TextareaProps) {
+  return (
     <UITextarea
       ref={ref}
       value={value as string | undefined}
@@ -19,8 +19,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
       )}
       {...props}
     />
-  ),
-);
-Textarea.displayName = "Textarea";
+  );
+}
 
 export { Textarea };

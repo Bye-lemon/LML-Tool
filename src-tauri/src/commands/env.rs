@@ -2,6 +2,7 @@ use serde_json::json;
 
 use crate::audit::{audit_command_err, audit_command_ok};
 use crate::env;
+use crate::error::AppError;
 use crate::paths::env_config_path;
 
 fn env_config_path_resolved() -> std::path::PathBuf {
@@ -9,17 +10,17 @@ fn env_config_path_resolved() -> std::path::PathBuf {
 }
 
 #[tauri::command]
-pub fn load_env_config() -> Result<env::EnvConfigDto, String> {
-    env::load_env_config(&env_config_path_resolved())
+pub fn load_env_config() -> Result<env::EnvConfigDto, AppError> {
+    env::load_env_config(&env_config_path_resolved()).map_err(AppError::Io)
 }
 
 #[tauri::command]
-pub fn get_env_states() -> Result<Vec<env::ManagerEnvStateDto>, String> {
-    env::get_env_states(&env_config_path_resolved())
+pub fn get_env_states() -> Result<Vec<env::ManagerEnvStateDto>, AppError> {
+    env::get_env_states(&env_config_path_resolved()).map_err(AppError::Internal)
 }
 
 #[tauri::command]
-pub fn apply_env_profile(manager: String, profile_id: String) -> Result<String, String> {
+pub fn apply_env_profile(manager: String, profile_id: String) -> Result<String, AppError> {
     let res = env::apply_env_profile(&env_config_path_resolved(), &manager, &profile_id);
     match &res {
         Ok(msg) => audit_command_ok(
@@ -39,7 +40,7 @@ pub fn apply_env_profile(manager: String, profile_id: String) -> Result<String, 
             err,
         ),
     }
-    res
+    res.map_err(AppError::Internal)
 }
 
 pub fn cli_load_env_config() -> Result<env::EnvConfigDto, String> {

@@ -222,6 +222,7 @@ pub(crate) fn set_dns(iface: &str, state: &NetworkSnapshot) -> Result<(), String
         .encode_utf16()
         .chain(Some(0))
         .collect();
+    // SAFETY: `guid_text` is a valid NUL-terminated UTF-16 GUID string alive for the call.
     let guid = unsafe { windows::Win32::System::Com::CLSIDFromString(PCWSTR(guid_text.as_ptr())) }
         .map_err(|e| format!("网卡标识无效：{e}"))?;
     let value = if state.dns_display == "自动" {
@@ -242,6 +243,7 @@ pub(crate) fn set_dns(iface: &str, state: &NetworkSnapshot) -> Result<(), String
         NameServer: PWSTR(buffer.as_mut_ptr()),
         ..Default::default()
     };
+    // SAFETY: `settings` and its wide string pointer stay alive for the synchronous `SetInterfaceDnsSettings` call.
     let result = unsafe { SetInterfaceDnsSettings(guid, &settings) };
     result.ok().map_err(|e| format!("设置 IPv4 DNS 失败：{e}"))
 }

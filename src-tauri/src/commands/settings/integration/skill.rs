@@ -4,6 +4,7 @@ use serde_json::json;
 
 use crate::audit::{audit_command_err, audit_command_ok};
 use crate::dto::SkillIntegrationTargetDto;
+use crate::error::AppError;
 
 const LML_SKILL_SENTINEL: &str = "# lml-cli Skill";
 const LML_SKILL_COMMANDS_PLACEHOLDER: &str = "{{LML_TOOL_COMMANDS}}";
@@ -90,7 +91,7 @@ fn legacy_cursor_rule_path() -> Option<PathBuf> {
 }
 
 #[tauri::command]
-pub fn get_skill_integration_targets() -> Result<Vec<SkillIntegrationTargetDto>, String> {
+pub fn get_skill_integration_targets() -> Result<Vec<SkillIntegrationTargetDto>, AppError> {
     let targets = skill_integration_targets();
     let mut out = Vec::new();
     for (id, name, path) in targets {
@@ -106,13 +107,13 @@ pub fn get_skill_integration_targets() -> Result<Vec<SkillIntegrationTargetDto>,
 }
 
 #[tauri::command]
-pub fn skill_integration_apply(agent_id: String) -> Result<(), String> {
+pub fn skill_integration_apply(agent_id: String) -> Result<(), AppError> {
     let targets = skill_integration_targets();
     let path = targets
         .into_iter()
         .find(|(id, _, _)| *id == agent_id)
         .map(|(_, _, p)| p)
-        .ok_or_else(|| "未知智能体".to_string())?;
+        .ok_or_else(|| AppError::NotFound("未知智能体".to_string()))?;
 
     if agent_id == "cursor_skill" {
         if let Some(p) = legacy_cursor_rule_path() {
@@ -137,17 +138,17 @@ pub fn skill_integration_apply(agent_id: String) -> Result<(), String> {
             err,
         ),
     }
-    res
+    res.map_err(AppError::Io)
 }
 
 #[tauri::command]
-pub fn skill_integration_remove(agent_id: String) -> Result<(), String> {
+pub fn skill_integration_remove(agent_id: String) -> Result<(), AppError> {
     let targets = skill_integration_targets();
     let path = targets
         .into_iter()
         .find(|(id, _, _)| *id == agent_id)
         .map(|(_, _, p)| p)
-        .ok_or_else(|| "未知智能体".to_string())?;
+        .ok_or_else(|| AppError::NotFound("未知智能体".to_string()))?;
 
     if agent_id == "cursor_skill" {
         if let Some(p) = legacy_cursor_rule_path() {
@@ -172,7 +173,7 @@ pub fn skill_integration_remove(agent_id: String) -> Result<(), String> {
             err,
         ),
     }
-    res
+    res.map_err(AppError::Io)
 }
 
 #[cfg(test)]

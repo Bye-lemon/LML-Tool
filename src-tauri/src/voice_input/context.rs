@@ -46,6 +46,7 @@ impl ContextReader {
                 },
             },
         };
+        // SAFETY: Opens the target process handle, writes into the sized stack/heap buffer, and closes the handle before returning.
         unsafe {
             let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, target.process_id)
                 .map_err(|e| e.to_string())?;
@@ -68,6 +69,7 @@ impl ContextReader {
     }
     /// Caller must initialize COM on this thread and retain it for this reader.
     pub fn new() -> Result<Self, String> {
+        // SAFETY: Caller guarantees COM is initialized on this thread for the lifetime of `ContextReader`.
         let automation = unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }
             .map_err(|e| format!("场景接口初始化失败：{e}"))?;
         Ok(Self {
@@ -103,6 +105,7 @@ impl ContextReader {
         if let Some(snapshot) = self.native_edit_position(expected)? {
             return Ok(Some(snapshot));
         }
+        // SAFETY: Uses `self.automation` on its owning COM thread; skips password controls before reading text.
         let result = unsafe {
             let element = self
                 .automation
@@ -213,6 +216,7 @@ impl ContextReader {
         };
         let handle = (identity[0] as u32 as u64) | ((identity[1] as u32 as u64) << 32);
         let hwnd = HWND(handle as usize as *mut _);
+        // SAFETY: Verifies window class is `Edit` and sends bounded timeout-guarded Win32 messages into valid local buffers.
         unsafe {
             let mut class = [0u16; 64];
             let length = GetClassNameW(hwnd, &mut class);
@@ -260,6 +264,7 @@ impl ContextReader {
     }
 
     pub fn target(&self) -> Result<InputTarget, String> {
+        // SAFETY: Queries foreground GUI thread/focus and reads the returned runtime-ID SAFEARRAY with bounds checks before destroying it.
         unsafe {
             let window = GetForegroundWindow();
             if window.0.is_null() {
@@ -325,6 +330,7 @@ impl ContextReader {
         if self.target()? != *expected {
             return Err("输入焦点已变化".into());
         }
+        // SAFETY: Reads bounded text from the non-password focused UIA element on the owning COM thread.
         unsafe {
             let element = self
                 .automation

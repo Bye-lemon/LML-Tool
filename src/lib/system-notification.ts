@@ -1,6 +1,7 @@
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { isTauriRuntime } from "@/lib/tools";
-import { invoke } from "@tauri-apps/api/core";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpectaVoid } from "@/lib/command-error";
 
 /** Windows / 系统托盘区通知（需 Tauri 桌面端） */
 export async function showSystemNotification(title: string, body?: string, route = "/image-gen"): Promise<void> {
@@ -14,7 +15,7 @@ export async function showSystemNotification(title: string, body?: string, route
     }
     if (!granted) return;
     try {
-      await invoke("show_native_notification", { title, body: body ?? "", route });
+      await wrapSpectaVoid(spectaCommands.showNativeNotification(title, body ?? "", route));
     } catch {
       sendNotification({ title, body });
     }

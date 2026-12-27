@@ -1,9 +1,11 @@
 import { Debouncer } from "@tanstack/pacer/debouncer";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 import { createStore, useSelector } from "@tanstack/react-store";
 import type { VectorAnalysis, VectorCollection, VectorSearch } from "./nlp-vector-lab";
 import type { EvaluationRun, EvaluationQuery } from "./nlp-retrieval-evaluation";
+import { commands as spectaCommands, type Value } from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 
 export type SearchSnapshot = {
   id?: string;
@@ -111,7 +113,7 @@ export async function loadEmbeddingExperiments(retry = false) {
     journalStore.setState((previous) => ({ ...previous, hydrated: true }));
     return;
   }
-  loading = invoke<ExperimentData | null>("nlp_vector_state_load")
+  loading = (wrapSpecta(spectaCommands.nlpVectorStateLoad()) as Promise<Partial<ExperimentData> | null>)
     .then((saved) => {
       let state = journalStore.get();
       if (
@@ -241,7 +243,7 @@ export async function flushEmbeddingExperiments() {
     .catch(() => {})
     .then(async () => {
       try {
-        await invoke("nlp_vector_state_save", { value: data });
+        await wrapSpectaVoid(spectaCommands.nlpVectorStateSave(data as unknown as Value));
         journalStore.setState((previous) => ({ ...previous, saving: false, error: "" }));
       } catch (error) {
         journalStore.setState((previous) => ({

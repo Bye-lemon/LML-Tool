@@ -25,34 +25,31 @@ function Combobox({ className, ...props }: ComboboxProps<string, false> & { clas
   );
 }
 
-const ComboboxLabel = React.forwardRef<HTMLLabelElement, React.ComponentProps<typeof UIComboboxLabel>>(
-  ({ className, ...props }, ref) => (
-    <UIComboboxLabel ref={ref} className={cn("text-foreground text-sm font-medium", className)} {...props} />
-  ),
-);
-ComboboxLabel.displayName = "ComboboxLabel";
+function ComboboxLabel({ className, ref, ...props }: React.ComponentProps<typeof UIComboboxLabel>) {
+  return <UIComboboxLabel ref={ref} className={cn("text-foreground text-sm font-medium", className)} {...props} />;
+}
 
 /** 布局包装层；输入与列表行为由 SDK 提供。 */
-const ComboboxAnchor = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn("relative flex min-w-0 items-center", className)} {...props} />
-  ),
-);
-ComboboxAnchor.displayName = "ComboboxAnchor";
+function ComboboxAnchor({
+  className,
+  ref,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & { ref?: React.Ref<HTMLDivElement> }) {
+  return <div ref={ref} className={cn("relative flex min-w-0 items-center", className)} {...props} />;
+}
 
-const ComboboxInput = React.forwardRef<HTMLInputElement, React.ComponentProps<typeof UIComboboxInput>>(
-  ({ className, ...props }, ref) => (
+function ComboboxInput({ className, ref, ...props }: React.ComponentProps<typeof UIComboboxInput>) {
+  return (
     <UIComboboxInput
       ref={ref}
       className={cn("windows-input h-9 w-full min-w-0 rounded-md border px-2.5 pr-16 text-sm", className)}
       {...props}
     />
-  ),
-);
-ComboboxInput.displayName = "ComboboxInput";
+  );
+}
 
-const ComboboxTrigger = React.forwardRef<HTMLButtonElement, React.ComponentProps<typeof UIComboboxTrigger>>(
-  ({ className, children, ...props }, ref) => (
+function ComboboxTrigger({ className, children, ref, ...props }: React.ComponentProps<typeof UIComboboxTrigger>) {
+  return (
     <UIComboboxTrigger
       ref={ref}
       className={cn(
@@ -63,12 +60,11 @@ const ComboboxTrigger = React.forwardRef<HTMLButtonElement, React.ComponentProps
     >
       {children ?? <ChevronDown className="size-4" aria-hidden="true" />}
     </UIComboboxTrigger>
-  ),
-);
-ComboboxTrigger.displayName = "ComboboxTrigger";
+  );
+}
 
-const ComboboxContent = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof UIComboboxContent>>(
-  ({ className, ...props }, ref) => (
+function ComboboxContent({ className, ref, ...props }: React.ComponentProps<typeof UIComboboxContent>) {
+  return (
     <UIComboboxContent
       ref={ref}
       className={cn(
@@ -77,61 +73,59 @@ const ComboboxContent = React.forwardRef<HTMLDivElement, React.ComponentProps<ty
       )}
       {...props}
     />
-  ),
-);
-ComboboxContent.displayName = "ComboboxContent";
+  );
+}
 
-const ComboboxList = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof UIComboboxList>>(
-  ({ className, ...props }, ref) => <UIComboboxList ref={ref} className={className} {...props} />,
-);
-ComboboxList.displayName = "ComboboxList";
+function ComboboxList({ className, ref, ...props }: React.ComponentProps<typeof UIComboboxList>) {
+  return <UIComboboxList ref={ref} className={className} {...props} />;
+}
 
-const ComboboxGroup = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof UIComboboxGroup>>(
-  ({ className, ...props }, ref) => <UIComboboxGroup ref={ref} className={cn("py-1", className)} {...props} />,
-);
-ComboboxGroup.displayName = "ComboboxGroup";
+function ComboboxGroup({ className, ref, ...props }: React.ComponentProps<typeof UIComboboxGroup>) {
+  return <UIComboboxGroup ref={ref} className={cn("py-1", className)} {...props} />;
+}
 
-const ComboboxGroupLabel = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof UIComboboxGroupLabel>>(
-  ({ className, ...props }, ref) => (
+function ComboboxGroupLabel({ className, ref, ...props }: React.ComponentProps<typeof UIComboboxGroupLabel>) {
+  return (
     <UIComboboxGroupLabel
       ref={ref}
       className={cn("text-muted-foreground px-2 py-1.5 text-xs font-medium", className)}
       {...props}
     />
-  ),
-);
-ComboboxGroupLabel.displayName = "ComboboxGroupLabel";
+  );
+}
 
-const ComboboxEmpty = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof UIComboboxEmpty>>(
-  ({ className, ...props }, ref) => (
+function ComboboxEmpty({ className, ref, ...props }: React.ComponentProps<typeof UIComboboxEmpty>) {
+  return (
     <UIComboboxEmpty
       ref={ref}
       className={cn("text-muted-foreground px-2 text-center text-sm data-empty:py-6", className)}
       {...props}
     />
-  ),
-);
-ComboboxEmpty.displayName = "ComboboxEmpty";
+  );
+}
 
-const ComboboxItem = React.forwardRef<
-  HTMLDivElement,
-  Omit<React.ComponentProps<typeof UIComboboxItem>, "children"> & { children?: React.ReactNode }
->(({ className, children, ...props }, ref) => (
-  <UIComboboxItem
-    ref={ref}
-    className={cn(
-      "windows-menu-item data-highlighted:bg-accent data-highlighted:text-accent-foreground relative flex min-h-8 cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-selected:bg-[var(--selected)]",
-      className,
-    )}
-    {...props}
-  >
-    <span className="min-w-0 flex-1">{children as React.ReactNode}</span>
-    <UIComboboxItemIndicator className="text-primary flex size-4 shrink-0 items-center justify-center">
-      <Check className="size-4" aria-hidden="true" />
-    </UIComboboxItemIndicator>
-  </UIComboboxItem>
-));
-ComboboxItem.displayName = "ComboboxItem";
+function ComboboxItem({
+  className,
+  children,
+  ref,
+  ...props
+}: Omit<React.ComponentProps<typeof UIComboboxItem>, "children"> & { children?: React.ReactNode }) {
+  return (
+    <UIComboboxItem
+      ref={ref}
+      className={cn(
+        "windows-menu-item data-highlighted:bg-accent data-highlighted:text-accent-foreground relative flex min-h-8 cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-selected:bg-[var(--selected)]",
+        className,
+      )}
+      {...props}
+    >
+      <span className="min-w-0 flex-1">{children as React.ReactNode}</span>
+      <UIComboboxItemIndicator className="text-primary flex size-4 shrink-0 items-center justify-center">
+        <Check className="size-4" aria-hidden="true" />
+      </UIComboboxItemIndicator>
+    </UIComboboxItem>
+  );
+}
 
 export {
   Combobox,

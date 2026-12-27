@@ -31,7 +31,12 @@ import {
   versionRows,
 } from "@/components/development/workbench-model";
 import { SIDEBAR_NAV_GROUPS, getVisibleNavGroups } from "@/lib/nav-groups";
-import type { WorkbenchActionRequest, WorkbenchScan, WorkbenchSource, WorkbenchTool } from "@/lib/generated/ipc-types";
+import type {
+  WorkbenchActionRequest,
+  WorkbenchScan,
+  WorkbenchSource_Serialize as WorkbenchSource,
+  WorkbenchTool,
+} from "@/lib/generated/specta-bindings";
 
 const mocks = vi.hoisted(() => ({
   scan: vi.fn(),

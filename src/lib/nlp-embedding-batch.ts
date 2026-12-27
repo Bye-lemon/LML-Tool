@@ -1,9 +1,10 @@
-import { invoke } from "@tauri-apps/api/core";
 import { vectorRows, type CorpusLine, type VectorCollection } from "./nlp-vector-lab";
 import { isTauri } from "@tauri-apps/api/core";
 import { acquireEmbeddingLease, refreshEmbeddingCache, getEmbeddingModel } from "./nlp-embedding-models";
 import { runEmbeddingSession } from "./nlp-embedding-session";
 import type { EmbeddingModel, EmbeddingTimings, EmbeddingUnit } from "./nlp-embedding";
+import { commands as spectaCommands, type Value } from "@/lib/generated/specta-bindings";
+import { wrapSpecta } from "@/lib/command-error";
 export type EncodedBatch = {
   units: EmbeddingUnit[];
   revision: string;
@@ -116,15 +117,15 @@ export async function createEmbeddingCollection(options: {
   signal.throwIfAborted();
   options.committing();
   progress("写入本地向量库…");
-  return invoke<VectorCollection>("nlp_vector_create", {
-    input: {
+  return wrapSpecta(
+    spectaCommands.nlpVectorCreate({
       name,
-      source,
+      source: source ?? "",
       model,
-      revision: encoded.revision,
-      fingerprint: encoded.fingerprint,
-      embeddingConfig: encoded.modelSpec,
+      revision: encoded.revision ?? "",
+      fingerprint: encoded.fingerprint ?? "",
+      embeddingConfig: encoded.modelSpec as unknown as Value,
       rows: vectorRows(rows, encoded.units),
-    },
-  });
+    }),
+  ) as Promise<VectorCollection>;
 }

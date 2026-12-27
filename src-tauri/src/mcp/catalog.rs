@@ -139,14 +139,14 @@ pub fn input_schema_for(id: &str) -> Value {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct McpToolCategory {
     pub id: String,
     pub label: String,
     pub tools: Vec<McpToolItem>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct McpToolItem {
     pub id: String,
     pub name: String,

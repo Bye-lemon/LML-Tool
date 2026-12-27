@@ -7,7 +7,7 @@ use std::path::Path;
 #[cfg(windows)]
 pub(crate) mod windows;
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
 pub struct ProxyConfigDto {
     pub use_setup_script: Option<bool>,
     pub setup_script_url: Option<String>,
@@ -18,14 +18,14 @@ pub struct ProxyConfigDto {
     pub bypass_profiles: Vec<BypassProfileDto>,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
 pub struct ServerProfileDto {
     pub profile_id: String,
     pub name: String,
     pub server: String,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
 pub struct BypassProfileDto {
     pub profile_id: String,
     pub name: String,
@@ -33,7 +33,7 @@ pub struct BypassProfileDto {
     pub bypass_display: String,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
 pub struct BypassEntryDto {
     pub pattern: String,
     pub comment: String,
@@ -465,7 +465,7 @@ pub fn apply_proxy(
     ))
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize, specta::Type)]
 pub struct ProxyApplySettings {
     pub enabled: bool,
     pub use_setup_script: bool,
@@ -634,7 +634,7 @@ pub fn disable_proxy() -> Result<String, String> {
     Ok("已关闭手动代理；设置脚本和自动检测保持原设置".to_string())
 }
 
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, serde::Serialize, specta::Type)]
 pub struct CurrentProxyStateDto {
     pub enabled: bool,
     pub server: String,

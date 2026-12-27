@@ -42,13 +42,7 @@ fn program_files() -> Option<PathBuf> {
     std::env::var("ProgramFiles").ok().map(PathBuf::from)
 }
 
-fn normalize_path_key(path: &str) -> String {
-    path.replace('/', "\\").to_lowercase()
-}
-
-fn paths_same(a: &str, b: &str) -> bool {
-    normalize_path_key(a) == normalize_path_key(b)
-}
+use super::path_util::paths_same;
 
 fn path_in_list(path: &str, list: &[String]) -> bool {
     list.iter().any(|p| paths_same(p, path))

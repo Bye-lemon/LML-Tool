@@ -1,6 +1,8 @@
-import { invokeModelToolchain as invokeCommand } from "@/lib/model-toolchain-command";
+import { requireModelToolchainDesktop } from "@/lib/model-toolchain-command";
 import { save } from "@tauri-apps/plugin-dialog";
 import { syncFileSaveAllowlist, writeTextToFile } from "@/lib/tauri-commands";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 
 export interface BenchmarkConfig {
   endpoint: string;
@@ -39,10 +41,18 @@ export interface BenchmarkRun {
   stages: { concurrency: number; wallMs: number }[];
   error: string | null;
 }
-export const startBenchmark = (config: BenchmarkConfig, apiKey: string) =>
-  invokeCommand<string>("start_llm_benchmark", { config, apiKey });
-export const cancelBenchmark = (id: string) => invokeCommand<void>("cancel_llm_benchmark", { id });
-export const listBenchmarks = () => invokeCommand<BenchmarkRun[]>("list_llm_benchmarks");
+export const startBenchmark = (config: BenchmarkConfig, apiKey: string): Promise<string> => (
+  requireModelToolchainDesktop(),
+  wrapSpecta(spectaCommands.startLlmBenchmark(config, apiKey))
+);
+export const cancelBenchmark = (id: string) => (
+  requireModelToolchainDesktop(),
+  wrapSpectaVoid(spectaCommands.cancelLlmBenchmark(id))
+);
+export const listBenchmarks = (): Promise<BenchmarkRun[]> => (
+  requireModelToolchainDesktop(),
+  wrapSpecta(spectaCommands.listLlmBenchmarks()) as Promise<BenchmarkRun[]>
+);
 export function validateBenchmarkConfig(config: BenchmarkConfig, steps: string, apiKey: string): BenchmarkConfig {
   let endpoint: URL;
   try {

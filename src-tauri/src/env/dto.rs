@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct EnvVarDto {
     pub name: String,
     pub value: String,
@@ -13,7 +13,7 @@ pub struct EnvVarDto {
     pub process_differs: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct ManagerEnvStateDto {
     pub manager: String,
     pub env_vars: Vec<EnvVarDto>,
@@ -23,14 +23,14 @@ pub struct ManagerEnvStateDto {
     pub matched_profile_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct EnvProfileSummaryDto {
     pub profile_id: String,
     pub name: String,
     pub summary: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct ManagerEnvConfigDto {
     pub manager: String,
     #[serde(default)]
@@ -41,7 +41,7 @@ pub struct ManagerEnvConfigDto {
     pub profiles: Vec<EnvProfileSummaryDto>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct EnvConfigDto {
     pub managers: Vec<ManagerEnvConfigDto>,
 }

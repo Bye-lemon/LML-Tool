@@ -24,13 +24,13 @@ enum Step {
         token: String,
     },
 }
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, specta::Type)]
 pub struct PreviewItem {
     pub label: String,
     pub before: String,
     pub after: String,
 }
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 pub struct ScenePreview {
     pub token: String,
     pub name: String,

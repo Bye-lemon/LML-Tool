@@ -1,12 +1,14 @@
-import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
-import type { EmbeddingDownload, EmbeddingHubPreview, EmbeddingHubRequest } from "@/lib/generated/ipc-types";
-import {
-  acquireEmbeddingLease,
-  validateEmbeddingCache,
-  refreshEmbeddingCache,
-  type EmbeddingCache,
-} from "./nlp-embedding-models";
+import { Channel, isTauri } from "@tauri-apps/api/core";
+import type {
+  EmbeddingDownload_Serialize as EmbeddingDownload,
+  EmbeddingHubPreview_Serialize as EmbeddingHubPreview,
+  EmbeddingHubRequest,
+} from "@/lib/generated/specta-bindings";
+import { acquireEmbeddingLease, validateEmbeddingCache, refreshEmbeddingCache } from "./nlp-embedding-models";
+import type { EmbeddingCache } from "./nlp-embedding-models";
 import type { EmbeddingConfig } from "./nlp-embedding";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta } from "@/lib/command-error";
 
 export type { EmbeddingHubPreview, EmbeddingHubRequest };
 async function hubJob<T>(
@@ -20,11 +22,11 @@ async function hubJob<T>(
   const release = acquireEmbeddingLease(label);
   let job: number | null = null;
   const cancel = () => {
-    if (job !== null) void invoke("nlp_embedding_cancel", { job }).catch(() => {});
+    if (job !== null) void wrapSpecta(spectaCommands.nlpEmbeddingCancel(job)).catch(() => {});
   };
   signal.addEventListener("abort", cancel, { once: true });
   try {
-    job = await invoke<number>("nlp_embedding_begin");
+    job = await wrapSpecta(spectaCommands.nlpEmbeddingBegin());
     signal.throwIfAborted();
     const channel = new Channel<EmbeddingDownload>();
     channel.onmessage = (event) => {
@@ -50,14 +52,9 @@ export function inspectEmbeddingHub(
   weightFile?: string,
 ) {
   return hubJob("检查 HF 模型", signal, progress, async (job, onProgress) => {
-    const preview = await invoke<EmbeddingHubPreview>("nlp_embedding_hub_inspect", {
-      job,
-      repository,
-      revision,
-      source,
-      onProgress,
-      weightFile: weightFile?.trim() || null,
-    });
+    const preview = await wrapSpecta(
+      spectaCommands.nlpEmbeddingHubInspect(job, repository, revision, source, weightFile?.trim() || null, onProgress),
+    );
     signal.throwIfAborted();
     return preview;
   });
@@ -70,9 +67,9 @@ export function downloadEmbeddingHub(
 ) {
   return hubJob("下载 HF 模型", signal, progress, async (job, onProgress) => {
     try {
-      const cache = await invoke<EmbeddingCache>("nlp_embedding_hub_download", { job, request, onProgress });
+      const cache = await wrapSpecta(spectaCommands.nlpEmbeddingHubDownload(job, request, onProgress));
       progress("文件已缓存，正在验证本地推理…");
-      return await validateEmbeddingCache(cache, signal, progress);
+      return await validateEmbeddingCache(cache as unknown as EmbeddingCache, signal, progress);
     } finally {
       await refreshEmbeddingCache().catch(() => {});
     }

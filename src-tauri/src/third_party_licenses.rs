@@ -10,7 +10,7 @@ const MANIFEST_FILE: &str = "THIRD-PARTY-LICENSES.json";
 const REGENERATE_HINT: &str = "请先运行 npm run licenses:generate";
 
 /// 应用内“第三方许可证”页面的数据；由 `scripts/generate-third-party-licenses.mjs` 生成。
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ThirdPartyLicenses {
     pub schema_version: u32,
@@ -18,7 +18,7 @@ pub struct ThirdPartyLicenses {
     pub licenses: Vec<ThirdPartyLicenseText>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ThirdPartyPackage {
     pub name: String,
@@ -31,7 +31,7 @@ pub struct ThirdPartyPackage {
     pub repository: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ThirdPartyLicenseText {
     pub id: String,
@@ -104,8 +104,11 @@ fn read_manifest(app: &tauri::AppHandle) -> Result<String, String> {
 
 /// 读取并校验随应用分发的第三方许可证清单，供设置页直接展示，不调用外部程序或文件关联。
 #[tauri::command]
-pub fn get_third_party_licenses(app: tauri::AppHandle) -> Result<ThirdPartyLicenses, String> {
-    decode_manifest(&read_manifest(&app)?)
+pub fn get_third_party_licenses(
+    app: tauri::AppHandle,
+) -> Result<ThirdPartyLicenses, crate::error::AppError> {
+    let bytes = read_manifest(&app).map_err(crate::error::AppError::Io)?;
+    decode_manifest(&bytes).map_err(crate::error::AppError::Internal)
 }
 
 #[cfg(test)]

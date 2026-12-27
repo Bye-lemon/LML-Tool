@@ -221,10 +221,10 @@ it("exports the exact snapshot, token IDs, truncation policy, vectors and thresh
   vi.stubGlobal(
     "URL",
     class extends RealURL {
-      static createObjectURL() {
+      static override createObjectURL() {
         return "blob:embedding-report";
       }
-      static revokeObjectURL = revoke;
+      static override revokeObjectURL = revoke;
     },
   );
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {

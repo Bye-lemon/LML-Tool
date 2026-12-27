@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { AlertCircle, Check, X } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { listen } from "@tauri-apps/api/event";
+import { listenSafe } from "@/lib/tauri-events";
 import { cleanKnownHosts, EC2_SSH_EVENT } from "@/lib/ec2-ssh-api";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import { addInboxItem, clearInbox, dismissInboxItem, useInboxItems } from "@/lib/todo-inbox";
@@ -24,9 +24,7 @@ export function TodoInbox() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    let dispose: (() => void) | undefined;
-    let cancelled = false;
-    void listen<Ec2SshChange>(EC2_SSH_EVENT, (event) => {
+    return listenSafe<Ec2SshChange>(EC2_SSH_EVENT, (event) => {
       const payload = event.payload;
       if (!payload?.sshHost) return;
       // 成功保持无感：不弹提示、不进待办，只让界面自己刷新。失败才留痕。
@@ -54,16 +52,7 @@ export function TodoInbox() {
           cleanIp: payload.oldIp,
         });
       }
-    })
-      .then((unlisten) => {
-        if (cancelled) unlisten();
-        else dispose = unlisten;
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-      dispose?.();
-    };
+    });
   }, []);
 
   return (

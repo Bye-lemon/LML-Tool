@@ -2,10 +2,12 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-const DataGridTable = React.forwardRef<
-  HTMLTableElement,
-  React.HTMLAttributes<HTMLTableElement> & { unwrapped?: boolean }
->(({ className, unwrapped = false, ...props }, ref) => {
+function DataGridTable({
+  className,
+  unwrapped = false,
+  ref,
+  ...props
+}: React.HTMLAttributes<HTMLTableElement> & { unwrapped?: boolean; ref?: React.Ref<HTMLTableElement> }) {
   const table = (
     <table
       data-slot="data-grid-table"
@@ -15,8 +17,7 @@ const DataGridTable = React.forwardRef<
     />
   );
   return unwrapped ? table : <div className="relative w-full overflow-auto">{table}</div>;
-});
-DataGridTable.displayName = "DataGridTable";
+}
 
 interface TableScrollRegionProps extends Omit<
   React.HTMLAttributes<HTMLDivElement>,
@@ -25,10 +26,19 @@ interface TableScrollRegionProps extends Omit<
   label: string;
   axis?: "horizontal" | "both";
   focusable?: boolean;
+  ref?: React.Ref<HTMLDivElement>;
 }
 
-const DataGridScrollRegion = React.forwardRef<HTMLDivElement, TableScrollRegionProps>(
-  ({ label, axis = "both", focusable = true, className, children, ...props }, ref) => (
+function DataGridScrollRegion({
+  label,
+  axis = "both",
+  focusable = true,
+  className,
+  children,
+  ref,
+  ...props
+}: TableScrollRegionProps) {
+  return (
     <div
       {...props}
       ref={ref}
@@ -39,36 +49,45 @@ const DataGridScrollRegion = React.forwardRef<HTMLDivElement, TableScrollRegionP
     >
       {children}
     </div>
-  ),
-);
-DataGridScrollRegion.displayName = "DataGridScrollRegion";
+  );
+}
 
-const DataGridHeader = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(
-  ({ className, ...props }, ref) => (
+function DataGridHeader({
+  className,
+  ref,
+  ...props
+}: React.HTMLAttributes<HTMLTableSectionElement> & { ref?: React.Ref<HTMLTableSectionElement> }) {
+  return (
     <thead
       data-slot="data-grid-table-header"
       ref={ref}
       className={cn("bg-muted/50 [&_tr]:border-b", className)}
       {...props}
     />
-  ),
-);
-DataGridHeader.displayName = "DataGridHeader";
+  );
+}
 
-const DataGridBody = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(
-  ({ className, ...props }, ref) => (
+function DataGridBody({
+  className,
+  ref,
+  ...props
+}: React.HTMLAttributes<HTMLTableSectionElement> & { ref?: React.Ref<HTMLTableSectionElement> }) {
+  return (
     <tbody
       data-slot="data-grid-table-body"
       ref={ref}
       className={cn("[&_tr:last-child]:border-0", className)}
       {...props}
     />
-  ),
-);
-DataGridBody.displayName = "DataGridBody";
+  );
+}
 
-const DataGridRow = React.forwardRef<HTMLTableRowElement, React.HTMLAttributes<HTMLTableRowElement>>(
-  ({ className, ...props }, ref) => (
+function DataGridRow({
+  className,
+  ref,
+  ...props
+}: React.HTMLAttributes<HTMLTableRowElement> & { ref?: React.Ref<HTMLTableRowElement> }) {
+  return (
     <tr
       ref={ref}
       className={cn(
@@ -77,12 +96,15 @@ const DataGridRow = React.forwardRef<HTMLTableRowElement, React.HTMLAttributes<H
       )}
       {...props}
     />
-  ),
-);
-DataGridRow.displayName = "DataGridRow";
+  );
+}
 
-const DataGridHead = React.forwardRef<HTMLTableCellElement, React.ThHTMLAttributes<HTMLTableCellElement>>(
-  ({ className, ...props }, ref) => (
+function DataGridHead({
+  className,
+  ref,
+  ...props
+}: React.ThHTMLAttributes<HTMLTableCellElement> & { ref?: React.Ref<HTMLTableCellElement> }) {
+  return (
     <th
       ref={ref}
       className={cn(
@@ -91,28 +113,31 @@ const DataGridHead = React.forwardRef<HTMLTableCellElement, React.ThHTMLAttribut
       )}
       {...props}
     />
-  ),
-);
-DataGridHead.displayName = "DataGridHead";
+  );
+}
 
-const DataGridCell = React.forwardRef<HTMLTableCellElement, React.TdHTMLAttributes<HTMLTableCellElement>>(
-  ({ className, ...props }, ref) => (
+function DataGridCell({
+  className,
+  ref,
+  ...props
+}: React.TdHTMLAttributes<HTMLTableCellElement> & { ref?: React.Ref<HTMLTableCellElement> }) {
+  return (
     <td
       data-slot="data-grid-table-cell"
       ref={ref}
       className={cn("p-2 align-middle [&:has([role=checkbox])]:pr-0", className)}
       {...props}
     />
-  ),
-);
-DataGridCell.displayName = "DataGridCell";
+  );
+}
 
-const DataGridCaption = React.forwardRef<HTMLTableCaptionElement, React.HTMLAttributes<HTMLTableCaptionElement>>(
-  ({ className, ...props }, ref) => (
-    <caption ref={ref} className={cn("text-muted-foreground mt-4 text-sm", className)} {...props} />
-  ),
-);
-DataGridCaption.displayName = "DataGridCaption";
+function DataGridCaption({
+  className,
+  ref,
+  ...props
+}: React.HTMLAttributes<HTMLTableCaptionElement> & { ref?: React.Ref<HTMLTableCaptionElement> }) {
+  return <caption ref={ref} className={cn("text-muted-foreground mt-4 text-sm", className)} {...props} />;
+}
 
 function DataGridColumns({
   labels,

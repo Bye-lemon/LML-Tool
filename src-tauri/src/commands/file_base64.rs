@@ -157,6 +157,14 @@ pub(super) fn read_binary(path: &str, allow: &FilePickAllowlist) -> Result<Vec<u
 pub async fn read_binary_file(
     path: String,
     allow: tauri::State<'_, FilePickAllowlist>,
+) -> Result<tauri::ipc::Response, crate::error::AppError> {
+    read_binary_file_cmd_inner(path, allow)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn read_binary_file_cmd_inner(
+    path: String,
+    allow: tauri::State<'_, FilePickAllowlist>,
 ) -> Result<tauri::ipc::Response, String> {
     let allow = allow.inner().clone();
     crate::blocking::run(move || read_binary(&path, &allow))
@@ -199,6 +207,14 @@ fn write_binary(
 
 #[tauri::command]
 pub async fn write_binary_file(
+    request: tauri::ipc::Request<'_>,
+    allow: tauri::State<'_, FileSaveAllowlist>,
+) -> Result<Base64DecodeWriteResult, crate::error::AppError> {
+    write_binary_file_cmd_inner(request, allow)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn write_binary_file_cmd_inner(
     request: tauri::ipc::Request<'_>,
     allow: tauri::State<'_, FileSaveAllowlist>,
 ) -> Result<Base64DecodeWriteResult, String> {
@@ -270,12 +286,24 @@ fn register_save_path(path: &str, allow: &FileSaveAllowlist) -> Result<(), Strin
 pub fn sync_file_save_allowlist(
     path: String,
     allow: tauri::State<'_, FileSaveAllowlist>,
+) -> Result<(), crate::error::AppError> {
+    sync_file_save_allowlist_cmd_inner(path, allow).map_err(crate::error::AppError::Io)
+}
+fn sync_file_save_allowlist_cmd_inner(
+    path: String,
+    allow: tauri::State<'_, FileSaveAllowlist>,
 ) -> Result<(), String> {
     register_save_path(&path, &allow)
 }
 
 #[tauri::command]
 pub fn sync_file_read_allowlist(
+    path: String,
+    allow: tauri::State<'_, FilePickAllowlist>,
+) -> Result<(), crate::error::AppError> {
+    sync_file_read_allowlist_cmd_inner(path, allow).map_err(crate::error::AppError::Io)
+}
+fn sync_file_read_allowlist_cmd_inner(
     path: String,
     allow: tauri::State<'_, FilePickAllowlist>,
 ) -> Result<(), String> {
@@ -299,6 +327,13 @@ pub fn encode_file_as_base64(
     path: String,
     with_mime: bool,
     allow: tauri::State<'_, FilePickAllowlist>,
+) -> Result<String, crate::error::AppError> {
+    encode_file_as_base64_cmd_inner(path, with_mime, allow).map_err(crate::error::AppError::Io)
+}
+fn encode_file_as_base64_cmd_inner(
+    path: String,
+    with_mime: bool,
+    allow: tauri::State<'_, FilePickAllowlist>,
 ) -> Result<String, String> {
     let canon = read_allowed_file(&path, &allow)?;
     let bytes = std::fs::read(&canon).map_err(|e| e.to_string())?;
@@ -315,6 +350,12 @@ pub fn encode_file_as_base64(
 pub fn read_file_as_text(
     path: String,
     allow: tauri::State<'_, FilePickAllowlist>,
+) -> Result<String, crate::error::AppError> {
+    read_file_as_text_cmd_inner(path, allow).map_err(crate::error::AppError::Io)
+}
+fn read_file_as_text_cmd_inner(
+    path: String,
+    allow: tauri::State<'_, FilePickAllowlist>,
 ) -> Result<String, String> {
     let canon = read_allowed_file(&path, &allow)?;
     let bytes = std::fs::read(&canon).map_err(|e| e.to_string())?;
@@ -323,6 +364,14 @@ pub fn read_file_as_text(
 
 #[tauri::command]
 pub async fn pick_file_for_base64(
+    app: tauri::AppHandle,
+    allow: tauri::State<'_, FilePickAllowlist>,
+) -> Result<Option<String>, crate::error::AppError> {
+    pick_file_for_base64_cmd_inner(app, allow)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn pick_file_for_base64_cmd_inner(
     app: tauri::AppHandle,
     allow: tauri::State<'_, FilePickAllowlist>,
 ) -> Result<Option<String>, String> {
@@ -342,7 +391,7 @@ pub async fn pick_file_for_base64(
     rx.await.map_err(|_| "对话框返回失败".to_string())
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct Base64DecodePreview {
     pub mime: Option<String>,
     pub extension: String,
@@ -350,14 +399,19 @@ pub struct Base64DecodePreview {
     pub suggested_filename: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct Base64DecodeWriteResult {
     pub path: String,
     pub size_bytes: u64,
 }
 
 #[tauri::command]
-pub fn inspect_base64_payload(input: String) -> Result<Base64DecodePreview, String> {
+pub fn inspect_base64_payload(
+    input: String,
+) -> Result<Base64DecodePreview, crate::error::AppError> {
+    inspect_base64_payload_cmd_inner(input).map_err(crate::error::AppError::Io)
+}
+fn inspect_base64_payload_cmd_inner(input: String) -> Result<Base64DecodePreview, String> {
     let (mime, payload) = split_base64_payload(&input)?;
     let bytes = decode_base64_bytes(&payload)?;
     let ext = mime.as_deref().map(extension_from_mime).unwrap_or("bin");
@@ -372,6 +426,13 @@ pub fn inspect_base64_payload(input: String) -> Result<Base64DecodePreview, Stri
 
 #[tauri::command]
 pub fn write_base64_to_file(
+    input: String,
+    path: String,
+    allow: tauri::State<'_, FileSaveAllowlist>,
+) -> Result<Base64DecodeWriteResult, crate::error::AppError> {
+    write_base64_to_file_cmd_inner(input, path, allow).map_err(crate::error::AppError::Io)
+}
+fn write_base64_to_file_cmd_inner(
     input: String,
     path: String,
     allow: tauri::State<'_, FileSaveAllowlist>,
@@ -393,6 +454,15 @@ pub fn write_base64_to_file(
 
 #[tauri::command]
 pub async fn pick_save_file_for_decode(
+    app: tauri::AppHandle,
+    suggested_name: Option<String>,
+    allow: tauri::State<'_, FileSaveAllowlist>,
+) -> Result<Option<String>, crate::error::AppError> {
+    pick_save_file_for_decode_cmd_inner(app, suggested_name, allow)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn pick_save_file_for_decode_cmd_inner(
     app: tauri::AppHandle,
     suggested_name: Option<String>,
     allow: tauri::State<'_, FileSaveAllowlist>,
@@ -418,6 +488,13 @@ pub async fn pick_save_file_for_decode(
 
 #[tauri::command]
 pub fn write_text_to_file(
+    content: String,
+    path: String,
+    allow: tauri::State<'_, FileSaveAllowlist>,
+) -> Result<Base64DecodeWriteResult, crate::error::AppError> {
+    write_text_to_file_cmd_inner(content, path, allow).map_err(crate::error::AppError::Io)
+}
+fn write_text_to_file_cmd_inner(
     content: String,
     path: String,
     allow: tauri::State<'_, FileSaveAllowlist>,

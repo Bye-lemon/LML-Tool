@@ -5,13 +5,13 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 pub struct DeleteFile {
     pub path: String,
     pub bytes: u64,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 pub struct ImageDeletePlan {
     pub id: String,
     pub result_path: Option<String>,
@@ -21,7 +21,7 @@ pub struct ImageDeletePlan {
     pub revision: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct ImageDeleteOutcome {
     pub task: Option<Task>,
     pub warning: Option<String>,
@@ -310,12 +310,27 @@ fn delete(q: &mut Queue, expected: ImageDeletePlan) -> Result<ImageDeleteOutcome
 pub async fn plan_image_gen_deletion(
     id: String,
     result_path: Option<String>,
+) -> Result<ImageDeletePlan, crate::error::AppError> {
+    plan_image_gen_deletion_cmd_inner(id, result_path)
+        .await
+        .map_err(crate::error::AppError::Conflict)
+}
+async fn plan_image_gen_deletion_cmd_inner(
+    id: String,
+    result_path: Option<String>,
 ) -> Result<ImageDeletePlan, String> {
     crate::blocking::run(move || with_queue(|queue| plan(queue, &id, result_path))).await?
 }
 
 #[tauri::command]
 pub async fn delete_image_gen_history(
+    expected: ImageDeletePlan,
+) -> Result<ImageDeleteOutcome, crate::error::AppError> {
+    delete_image_gen_history_cmd_inner(expected)
+        .await
+        .map_err(crate::error::AppError::Conflict)
+}
+async fn delete_image_gen_history_cmd_inner(
     expected: ImageDeletePlan,
 ) -> Result<ImageDeleteOutcome, String> {
     crate::blocking::run(move || with_queue(|queue| delete(queue, expected))).await?

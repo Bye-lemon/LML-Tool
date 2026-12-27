@@ -21,14 +21,14 @@ use tantivy::{doc, DocAddress, DocSet, Index, IndexReader, TantivyDocument, Term
 
 const ENGINE: &str = "tantivy-0.27.0/lml-configurable-bm25-v1";
 const INDEX_FORMAT: &str = "tantivy-0.27.0/lexical-v1";
-#[derive(Clone, Deserialize, Serialize, Default)]
+#[derive(Clone, Deserialize, Serialize, Default, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LexicalOptions {
     pub lowercase: bool,
     pub stop_words: Vec<String>,
     pub dictionary: Vec<String>,
 }
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RetrievalDocument {
     pub line: usize,
@@ -36,7 +36,7 @@ pub struct RetrievalDocument {
     pub id: Option<String>,
     pub label: Option<String>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RetrievalRequest {
     pub collection_id: Option<String>,
@@ -54,21 +54,21 @@ pub struct RetrievalRequest {
     pub filter: Option<VectorFilter>,
     pub lexical: LexicalOptions,
 }
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct QueryTerm {
     pub term: String,
     pub document_frequency: u64,
     pub idf: f64,
 }
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TermContribution {
     pub term: String,
     pub frequency: usize,
     pub score: f32,
 }
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RetrievalHit {
     pub id: String,
@@ -85,7 +85,7 @@ pub struct RetrievalHit {
     pub terms: Vec<TermContribution>,
     pub explanation: Option<Value>,
 }
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RetrievalResult {
     pub engine: String,

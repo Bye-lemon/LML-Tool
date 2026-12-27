@@ -321,7 +321,7 @@ export function VoiceConsoleTab({
             ) : null}
             <div className="flex flex-wrap items-center gap-2">
               <Button asChild variant="outline" size="sm">
-                <Link to={`${ROUTES.settingsSection("ai")}?tab=automation`}>打开模型服务设置</Link>
+                <Link to={`${ROUTES.settingsSection("ai")}?tab=voice`}>打开语音服务设置</Link>
               </Button>
             </div>
           </div>

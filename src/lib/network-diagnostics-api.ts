@@ -1,4 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 
 export interface DiagnosticSection<T> {
   data: T | null;
@@ -95,7 +96,7 @@ let inflightRead: Promise<NetworkDiagnostics> | null = null;
 
 export function readNetworkDiagnostics(): Promise<NetworkDiagnostics> {
   if (!inflightRead) {
-    const current = invoke<NetworkDiagnostics>("read_network_diagnostics").finally(() => {
+    const current = (wrapSpecta(spectaCommands.readNetworkDiagnostics()) as Promise<NetworkDiagnostics>).finally(() => {
       if (inflightRead === current) inflightRead = null;
     });
     inflightRead = current;
@@ -104,11 +105,11 @@ export function readNetworkDiagnostics(): Promise<NetworkDiagnostics> {
 }
 
 export function runNetworkProbe(request: NetworkProbeRequest): Promise<NetworkProbeResult> {
-  return invoke<NetworkProbeResult>("run_network_probe", { request });
+  return wrapSpecta(spectaCommands.runNetworkProbe(request)) as Promise<NetworkProbeResult>;
 }
 
 export function flushDnsCache(): Promise<void> {
-  return invoke<void>("flush_dns_cache");
+  return wrapSpectaVoid(spectaCommands.flushDnsCache());
 }
 
 export function adapterStatusLabel(status: string): string {

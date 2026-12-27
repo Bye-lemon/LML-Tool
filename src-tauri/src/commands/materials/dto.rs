@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialRef {
     pub collection: String,
@@ -8,7 +8,7 @@ pub struct MaterialRef {
     pub name: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialItem {
     pub asset: MaterialRef,
@@ -21,7 +21,7 @@ pub struct MaterialItem {
     pub source_url: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialCollection {
     pub id: String,
@@ -35,7 +35,7 @@ pub struct MaterialCollection {
     pub error: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialSearchRequest {
     pub query: String,
@@ -47,7 +47,7 @@ pub struct MaterialSearchRequest {
     pub refresh: bool,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialSearchResult {
     pub items: Vec<MaterialItem>,
@@ -57,7 +57,7 @@ pub struct MaterialSearchResult {
     pub collections: Vec<MaterialCollection>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialExportRequest {
     pub items: Vec<MaterialRef>,
@@ -66,7 +66,7 @@ pub struct MaterialExportRequest {
     pub color: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialProgress {
     pub key: String,
@@ -76,14 +76,14 @@ pub struct MaterialProgress {
     pub error: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialExportResult {
     pub path: String,
     pub files: u32,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialImageSearchRequest {
     pub query: String,
@@ -93,7 +93,7 @@ pub struct MaterialImageSearchRequest {
     pub page: u32,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialImage {
     pub id: String,
@@ -117,7 +117,7 @@ pub struct MaterialImage {
     pub restriction: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialImageSearchResult {
     pub items: Vec<MaterialImage>,
@@ -132,13 +132,13 @@ pub struct MaterialImageSearchResult {
     pub request_limit: Option<u32>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialImageExportRequest {
     pub items: Vec<MaterialImageRef>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialImageRef {
     pub id: String,
@@ -147,7 +147,7 @@ pub struct MaterialImageRef {
     pub license_url: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialImageProgress {
     pub key: String,
@@ -157,7 +157,7 @@ pub struct MaterialImageProgress {
     pub error: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialLogoRef {
     pub source: String,
@@ -166,7 +166,7 @@ pub struct MaterialLogoRef {
     pub content_hash: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialLogo {
     pub asset: MaterialLogoRef,
@@ -179,7 +179,7 @@ pub struct MaterialLogo {
     pub integrity: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialLogoSource {
     pub id: String,
@@ -193,7 +193,7 @@ pub struct MaterialLogoSource {
     pub error: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialLogoSearchRequest {
     pub query: String,
@@ -204,7 +204,7 @@ pub struct MaterialLogoSearchRequest {
     pub refresh: bool,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialLogoSearchResult {
     pub items: Vec<MaterialLogo>,
@@ -213,7 +213,7 @@ pub struct MaterialLogoSearchResult {
     pub sources: Vec<MaterialLogoSource>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialLogoPrepared {
     pub asset: MaterialLogoRef,

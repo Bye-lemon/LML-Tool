@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap},
     sync::Mutex,
-    time::Duration,
 };
 
 const FE3: &str = "https://fe3cr.delivery.mp.microsoft.com/ClientWebService/client.asmx";
@@ -135,7 +134,7 @@ fn architecture(value: &str) -> Result<(), String> {
         Err("不支持的架构".into())
     }
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StorePackage {
     pub identity: String,
@@ -152,7 +151,7 @@ pub struct StorePackage {
     pub url: Option<String>,
     pub expires_at: Option<String>,
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StoreProduct {
     pub product_id: String,
@@ -160,7 +159,7 @@ pub struct StoreProduct {
     pub checked_at: String,
     pub packages: Vec<StorePackage>,
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StoreFavorite {
     pub product_id: String,
@@ -188,11 +187,7 @@ fn latest(product: &StoreProduct, arch: &str) -> Option<String> {
         .map(|p| p.version.clone())
 }
 fn client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(45))
-        .build()
-        .map_err(|e| e.to_string())
+    crate::http_client::shared().cloned()
 }
 async fn response(response: reqwest::Response, stage: &str) -> Result<String, String> {
     if !response.status().is_success() {
@@ -385,7 +380,7 @@ async fn query(input: &str, arch: &str, links: bool) -> Result<StoreProduct, Str
     }
     Ok(product)
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubFavorite {
     pub owner: String,
@@ -526,13 +521,26 @@ fn normalize_note(note: Option<String>) -> Option<String> {
 }
 
 #[tauri::command]
-pub fn github_favorites() -> Result<Vec<GithubFavorite>, String> {
+pub fn github_favorites() -> Result<Vec<GithubFavorite>, crate::error::AppError> {
+    github_favorites_cmd_inner().map_err(crate::error::AppError::Network)
+}
+fn github_favorites_cmd_inner() -> Result<Vec<GithubFavorite>, String> {
     let _lock = FAVORITES_LOCK.lock().map_err(|_| "收藏文件锁不可用")?;
     Ok(load_unified_favorites()?.github)
 }
 
 #[tauri::command]
 pub async fn github_favorite_add(
+    owner: String,
+    repo: String,
+    note: Option<String>,
+    include_prerelease: Option<bool>,
+) -> Result<Vec<GithubFavorite>, crate::error::AppError> {
+    github_favorite_add_cmd_inner(owner, repo, note, include_prerelease)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn github_favorite_add_cmd_inner(
     owner: String,
     repo: String,
     note: Option<String>,
@@ -574,6 +582,14 @@ pub async fn github_favorite_add(
 pub async fn github_favorite_check(
     owner: String,
     repo: String,
+) -> Result<Vec<GithubFavorite>, crate::error::AppError> {
+    github_favorite_check_cmd_inner(owner, repo)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn github_favorite_check_cmd_inner(
+    owner: String,
+    repo: String,
 ) -> Result<Vec<GithubFavorite>, String> {
     let (owner, repo) = super::gh_proxy::validate_github_repo_pair(&owner, &repo)?;
     let include_prerelease = {
@@ -612,6 +628,15 @@ pub fn github_favorite_update(
     repo: String,
     note: Option<String>,
     include_prerelease: bool,
+) -> Result<Vec<GithubFavorite>, crate::error::AppError> {
+    github_favorite_update_cmd_inner(owner, repo, note, include_prerelease)
+        .map_err(crate::error::AppError::Network)
+}
+fn github_favorite_update_cmd_inner(
+    owner: String,
+    repo: String,
+    note: Option<String>,
+    include_prerelease: bool,
 ) -> Result<Vec<GithubFavorite>, String> {
     let (owner, repo) = super::gh_proxy::validate_github_repo_pair(&owner, &repo)?;
     mutate_unified(|file| {
@@ -627,6 +652,14 @@ pub fn github_favorite_update(
 
 #[tauri::command]
 pub fn github_favorite_ack(
+    owner: String,
+    repo: String,
+    expected_tag: String,
+) -> Result<Vec<GithubFavorite>, crate::error::AppError> {
+    github_favorite_ack_cmd_inner(owner, repo, expected_tag)
+        .map_err(crate::error::AppError::Network)
+}
+fn github_favorite_ack_cmd_inner(
     owner: String,
     repo: String,
     expected_tag: String,
@@ -647,7 +680,16 @@ pub fn github_favorite_ack(
 }
 
 #[tauri::command]
-pub fn github_favorite_remove(owner: String, repo: String) -> Result<Vec<GithubFavorite>, String> {
+pub fn github_favorite_remove(
+    owner: String,
+    repo: String,
+) -> Result<Vec<GithubFavorite>, crate::error::AppError> {
+    github_favorite_remove_cmd_inner(owner, repo).map_err(crate::error::AppError::Network)
+}
+fn github_favorite_remove_cmd_inner(
+    owner: String,
+    repo: String,
+) -> Result<Vec<GithubFavorite>, String> {
     let (owner, repo) = super::gh_proxy::validate_github_repo_pair(&owner, &repo)?;
     mutate_unified(|file| {
         file.github
@@ -660,6 +702,15 @@ pub async fn store_query(
     input: String,
     architecture: String,
     channel: Option<String>,
+) -> Result<StoreProduct, crate::error::AppError> {
+    store_query_cmd_inner(input, architecture, channel)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn store_query_cmd_inner(
+    input: String,
+    architecture: String,
+    channel: Option<String>,
 ) -> Result<StoreProduct, String> {
     match channel.as_deref().unwrap_or("official") {
         "official" => query(&input, &architecture, true).await,
@@ -668,12 +719,23 @@ pub async fn store_query(
     }
 }
 #[tauri::command]
-pub fn store_favorites() -> Result<Vec<StoreFavorite>, String> {
+pub fn store_favorites() -> Result<Vec<StoreFavorite>, crate::error::AppError> {
+    store_favorites_cmd_inner().map_err(crate::error::AppError::Network)
+}
+fn store_favorites_cmd_inner() -> Result<Vec<StoreFavorite>, String> {
     let _lock = FAVORITES_LOCK.lock().map_err(|_| "收藏文件锁不可用")?;
     favorites()
 }
 #[tauri::command]
 pub async fn store_favorite_add(
+    input: String,
+    architecture: String,
+) -> Result<Vec<StoreFavorite>, crate::error::AppError> {
+    store_favorite_add_cmd_inner(input, architecture)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn store_favorite_add_cmd_inner(
     input: String,
     architecture: String,
 ) -> Result<Vec<StoreFavorite>, String> {
@@ -721,6 +783,14 @@ fn apply_check(favorite: &mut StoreFavorite, result: Result<StoreProduct, String
 pub async fn store_favorite_check(
     product_id: String,
     architecture: String,
+) -> Result<Vec<StoreFavorite>, crate::error::AppError> {
+    store_favorite_check_cmd_inner(product_id, architecture)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn store_favorite_check_cmd_inner(
+    product_id: String,
+    architecture: String,
 ) -> Result<Vec<StoreFavorite>, String> {
     let id = self::product_id(&product_id)?;
     self::architecture(&architecture)?;
@@ -739,6 +809,14 @@ pub fn store_favorite_ack(
     product_id: String,
     architecture: String,
     expected_version: String,
+) -> Result<Vec<StoreFavorite>, crate::error::AppError> {
+    store_favorite_ack_cmd_inner(product_id, architecture, expected_version)
+        .map_err(crate::error::AppError::Network)
+}
+fn store_favorite_ack_cmd_inner(
+    product_id: String,
+    architecture: String,
+    expected_version: String,
 ) -> Result<Vec<StoreFavorite>, String> {
     mutate(|all| {
         let favorite = all
@@ -754,6 +832,13 @@ pub fn store_favorite_ack(
 }
 #[tauri::command]
 pub fn store_favorite_remove(
+    product_id: String,
+    architecture: String,
+) -> Result<Vec<StoreFavorite>, crate::error::AppError> {
+    store_favorite_remove_cmd_inner(product_id, architecture)
+        .map_err(crate::error::AppError::Network)
+}
+fn store_favorite_remove_cmd_inner(
     product_id: String,
     architecture: String,
 ) -> Result<Vec<StoreFavorite>, String> {

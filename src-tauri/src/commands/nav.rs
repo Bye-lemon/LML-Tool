@@ -12,17 +12,32 @@ use crate::general_settings::load_general_settings;
 use crate::webstack_mirror;
 
 #[tauri::command]
-pub fn load_nav_config() -> Result<Vec<NavGroupDto>, String> {
+pub fn load_nav_config() -> Result<Vec<NavGroupDto>, crate::error::AppError> {
+    load_nav_config_cmd_inner().map_err(crate::error::AppError::Io)
+}
+fn load_nav_config_cmd_inner() -> Result<Vec<NavGroupDto>, String> {
     crate::nav_config::load_nav_config()
 }
 
 #[tauri::command]
-pub fn load_webstack_mirror_cache() -> Result<webstack_mirror::WebstackMirrorPayloadDto, String> {
+pub fn load_webstack_mirror_cache(
+) -> Result<webstack_mirror::WebstackMirrorPayloadDto, crate::error::AppError> {
+    load_webstack_mirror_cache_cmd_inner().map_err(crate::error::AppError::Io)
+}
+fn load_webstack_mirror_cache_cmd_inner(
+) -> Result<webstack_mirror::WebstackMirrorPayloadDto, String> {
     webstack_mirror::load_webstack_mirror_cache()
 }
 
 #[tauri::command]
-pub async fn sync_webstack_mirror() -> Result<webstack_mirror::WebstackMirrorPayloadDto, String> {
+pub async fn sync_webstack_mirror(
+) -> Result<webstack_mirror::WebstackMirrorPayloadDto, crate::error::AppError> {
+    sync_webstack_mirror_cmd_inner()
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn sync_webstack_mirror_cmd_inner(
+) -> Result<webstack_mirror::WebstackMirrorPayloadDto, String> {
     let url = load_general_settings().webstack_mirror_url.clone();
     let result = webstack_mirror::sync_webstack_mirror_from_url(&url).await;
     crate::webstack_scheduler::settings_changed();
@@ -30,12 +45,20 @@ pub async fn sync_webstack_mirror() -> Result<webstack_mirror::WebstackMirrorPay
 }
 
 #[tauri::command]
-pub async fn cache_webstack_logo(url: String) -> Result<String, String> {
+pub async fn cache_webstack_logo(url: String) -> Result<String, crate::error::AppError> {
+    cache_webstack_logo_cmd_inner(url)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn cache_webstack_logo_cmd_inner(url: String) -> Result<String, String> {
     webstack_mirror::cache_webstack_logo_url(&url).await
 }
 
 #[tauri::command]
-pub fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
+pub fn open_url(app: tauri::AppHandle, url: String) -> Result<(), crate::error::AppError> {
+    open_url_cmd_inner(app, url).map_err(crate::error::AppError::Io)
+}
+fn open_url_cmd_inner(app: tauri::AppHandle, url: String) -> Result<(), String> {
     let url = crate::external_links::normalize_external_url(&url)?;
     let origin = reqwest::Url::parse(&url)
         .map_err(|_| "链接格式无效")?
@@ -58,6 +81,12 @@ pub fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn sync_pdf_read_allowlist(
+    path: String,
+    allow: tauri::State<'_, PdfPickAllowlist>,
+) -> Result<(), crate::error::AppError> {
+    sync_pdf_read_allowlist_cmd_inner(path, allow).map_err(crate::error::AppError::Io)
+}
+fn sync_pdf_read_allowlist_cmd_inner(
     path: String,
     allow: tauri::State<'_, PdfPickAllowlist>,
 ) -> Result<(), String> {
@@ -107,6 +136,14 @@ pub fn grant_startup_pdf(path: &str, allow: &PdfPickAllowlist) -> Result<(), Str
 pub async fn read_pdf_binary(
     path: String,
     allow: tauri::State<'_, PdfPickAllowlist>,
+) -> Result<tauri::ipc::Response, crate::error::AppError> {
+    read_pdf_binary_cmd_inner(path, allow)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn read_pdf_binary_cmd_inner(
+    path: String,
+    allow: tauri::State<'_, PdfPickAllowlist>,
 ) -> Result<tauri::ipc::Response, String> {
     let allow = crate::app_state::FilePickAllowlist {
         canonical_path: allow.canonical_path.clone(),
@@ -118,6 +155,14 @@ pub async fn read_pdf_binary(
 
 #[tauri::command]
 pub async fn pick_pdf_file(
+    app: tauri::AppHandle,
+    allow: tauri::State<'_, PdfPickAllowlist>,
+) -> Result<Option<String>, crate::error::AppError> {
+    pick_pdf_file_cmd_inner(app, allow)
+        .await
+        .map_err(crate::error::AppError::Io)
+}
+async fn pick_pdf_file_cmd_inner(
     app: tauri::AppHandle,
     allow: tauri::State<'_, PdfPickAllowlist>,
 ) -> Result<Option<String>, String> {

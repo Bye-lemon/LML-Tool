@@ -113,19 +113,18 @@ describe("network diagnostics IPC", () => {
     invoke.mockResolvedValueOnce(undefined);
     await expect(flushDnsCache()).resolves.toBeUndefined();
     expect(invoke).toHaveBeenCalledTimes(1);
-    expect(invoke).toHaveBeenCalledWith("flush_dns_cache");
-    expect(invoke.mock.calls[0]).toHaveLength(1);
+    expect(invoke).toHaveBeenCalledWith("flush_dns_cache", undefined, undefined);
   });
 
   it("readNetworkDiagnostics and runNetworkProbe forward typed requests", async () => {
     invoke.mockResolvedValueOnce(REPORT);
     await expect(readNetworkDiagnostics()).resolves.toBe(REPORT);
-    expect(invoke).toHaveBeenLastCalledWith("read_network_diagnostics");
+    expect(invoke).toHaveBeenLastCalledWith("read_network_diagnostics", undefined, undefined);
     const request = { kind: "icmp" as const, host: "223.5.5.5", timeoutMs: 3000 };
     const result = icmpProbe();
     invoke.mockResolvedValueOnce(result);
     await expect(runNetworkProbe(request)).resolves.toBe(result);
-    expect(invoke).toHaveBeenLastCalledWith("run_network_probe", { request });
+    expect(invoke).toHaveBeenLastCalledWith("run_network_probe", { request }, undefined);
     expect(invoke.mock.calls[1][1]).toEqual({ request: { kind: "icmp", host: "223.5.5.5", timeoutMs: 3000 } });
   });
 
@@ -139,7 +138,7 @@ describe("network diagnostics IPC", () => {
     const first = readNetworkDiagnostics();
     const second = readNetworkDiagnostics();
     expect(invoke).toHaveBeenCalledTimes(1);
-    expect(invoke).toHaveBeenCalledWith("read_network_diagnostics");
+    expect(invoke).toHaveBeenCalledWith("read_network_diagnostics", undefined, undefined);
     resolveFirst(REPORT);
     await expect(Promise.all([first, second])).resolves.toEqual([REPORT, REPORT]);
 

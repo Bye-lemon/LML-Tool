@@ -371,7 +371,7 @@ pub(crate) fn parse_pip_version_path(stdout: &str) -> Option<String> {
 }
 
 fn normalize_path(p: &str) -> String {
-    p.replace('/', "\\").to_lowercase()
+    super::path_util::normalize_path_key(p)
 }
 
 fn pip_ini_path() -> PathBuf {

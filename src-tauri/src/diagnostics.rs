@@ -19,7 +19,7 @@ const DISKS_MARKER: &str = "___DISKS___";
 /// 一次往返：端口、发行版、容器、磁盘各一段，用标记分隔。
 const DIAGNOSTIC_SCRIPT: &str = "ss -ltnp 2>/dev/null; echo ___PLATFORM___; sed -n 's/^PRETTY_NAME=//p' /etc/os-release 2>/dev/null | head -n 1 | tr -d '\"'; echo ___CONTAINERS___; docker ps --format '{{json .}}' 2>/dev/null; echo ___DISKS___; df -hP 2>/dev/null";
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteListener {
     pub protocol: String,
@@ -29,7 +29,7 @@ pub struct RemoteListener {
     pub pid: Option<u32>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteContainer {
     pub name: String,
@@ -38,7 +38,7 @@ pub struct RemoteContainer {
     pub ports: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteDisk {
     pub filesystem: String,
@@ -49,7 +49,7 @@ pub struct RemoteDisk {
     pub mount: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Diagnostics {
     pub host_alias: String,

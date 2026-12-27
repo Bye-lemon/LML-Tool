@@ -304,7 +304,14 @@ impl<'a> Reader<'a> {
     }
 }
 
-pub fn parse(bytes: &[u8]) -> Result<Header, ParseError> {
+struct ParsedHeader<'a> {
+    reader: Reader<'a>,
+    version: u32,
+    tensor_count: u64,
+    metadata: Vec<(String, Value)>,
+}
+
+fn parse_header_and_metadata(bytes: &[u8]) -> Result<ParsedHeader<'_>, ParseError> {
     let mut reader = Reader::new(bytes);
 
     let magic = reader.take(4)?;
@@ -341,6 +348,27 @@ pub fn parse(bytes: &[u8]) -> Result<Header, ParseError> {
         let value = reader.read_value()?;
         metadata.push((key, value));
     }
+
+    Ok(ParsedHeader {
+        reader,
+        version,
+        tensor_count,
+        metadata,
+    })
+}
+
+/// Parse only the GGUF v2/v3 header and metadata entries (skipping tensor descriptors).
+pub fn parse_metadata(bytes: &[u8]) -> Result<Vec<(String, Value)>, ParseError> {
+    Ok(parse_header_and_metadata(bytes)?.metadata)
+}
+
+pub fn parse(bytes: &[u8]) -> Result<Header, ParseError> {
+    let ParsedHeader {
+        mut reader,
+        version,
+        tensor_count,
+        metadata,
+    } = parse_header_and_metadata(bytes)?;
 
     // Minimum descriptor: 8-byte name length + 4-byte n_dims + kind + offset.
     reader.ensure_min_bytes(tensor_count, 24)?;

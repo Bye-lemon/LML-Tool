@@ -1,4 +1,3 @@
-import { invoke } from "@tauri-apps/api/core";
 import {
   applyProxy,
   disableProxy,
@@ -16,6 +15,8 @@ import {
   type VoiceStatus,
 } from "@/lib/voice-input";
 import { getWindowsColorMode, type WindowsColorMode } from "@/lib/windows-native";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 
 export const TRAY_POPOVER_SHOWN_EVENT = "tray-popover-shown";
 export const LAST_PROXY_KEY = "lml-tray-last-proxy";
@@ -45,31 +46,31 @@ export interface TrayPopoverSnapshot {
 }
 
 export function getTrayPopoverMeta(): Promise<TrayPopoverMeta> {
-  return invoke<TrayPopoverMeta>("tray_popover_meta");
+  return wrapSpecta(spectaCommands.trayPopoverMeta());
 }
 
 export function hideTrayPopover(): Promise<void> {
-  return invoke<void>("tray_popover_hide");
+  return wrapSpecta(spectaCommands.trayPopoverHide());
 }
 
 export function openMainFromTray(destination?: string): Promise<void> {
-  return invoke<void>("tray_popover_open_main", { destination: destination ?? null });
+  return wrapSpecta(spectaCommands.trayPopoverOpenMain(destination ?? null));
 }
 
 export function resizeTrayPopover(height: number): Promise<void> {
-  return invoke<void>("tray_popover_resize", { height });
+  return wrapSpectaVoid(spectaCommands.trayPopoverResize(height));
 }
 
 export function getMcpEnabled(): Promise<boolean> {
-  return invoke<boolean>("get_mcp_enabled");
+  return wrapSpecta(spectaCommands.getMcpEnabled());
 }
 
 export function toggleMcpServer(): Promise<boolean> {
-  return invoke<boolean>("toggle_mcp_server");
+  return wrapSpecta(spectaCommands.toggleMcpServer());
 }
 
 export function quitApp(): Promise<void> {
-  return invoke<void>("quit_app");
+  return wrapSpecta(spectaCommands.quitApp());
 }
 
 export function loadLastProxySelection(): SavedProxySelection | null {

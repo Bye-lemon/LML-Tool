@@ -14,7 +14,7 @@ pub(crate) mod windows_api;
 use transaction::{apply_with_backend, WindowsNetwork};
 pub use transaction::{preview_profile, NetworkPreview};
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, specta::Type)]
 pub struct NetworkInterfaceDetails {
     pub name: String,
     pub status: String,

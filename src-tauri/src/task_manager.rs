@@ -16,7 +16,7 @@ use tokio::sync::oneshot;
 #[path = "task_diagnostics.rs"]
 mod diagnostics;
 
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, PartialEq, Eq, specta::Type)]
 pub struct TaskError {
     pub code: String,
     pub message: String,
@@ -53,7 +53,7 @@ impl std::fmt::Display for TaskError {
 }
 impl std::error::Error for TaskError {}
 
-#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskKind {
     CodeStats,
@@ -62,7 +62,7 @@ pub enum TaskKind {
     TokenizerBenchmark,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskState {
     Queued,
@@ -78,7 +78,7 @@ impl TaskState {
     }
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskSnapshot {
     pub id: u64,
@@ -91,7 +91,7 @@ pub struct TaskSnapshot {
     pub error: Option<TaskError>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskDiagnosticsStatus {
     pub available: bool,
@@ -477,14 +477,14 @@ pub fn task_diagnostics_status() -> TaskDiagnosticsStatus {
     diagnostics::status()
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskResourceUsage {
     pub id: u64,
     pub cpu_ms: Option<u64>,
     pub eco_qos_used: bool,
 }
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 pub struct TaskResourceReport {
     pub process: ProcessResources,
     pub children: ChildResources,

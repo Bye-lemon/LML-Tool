@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum ProxyMode {
     #[default]
@@ -9,7 +9,7 @@ pub enum ProxyMode {
     Direct,
 }
 
-#[derive(Clone, Default, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize, specta::Type)]
 pub struct NetworkProxySettings {
     pub mode: ProxyMode,
     pub address: String,
@@ -35,20 +35,22 @@ fn validate(settings: &NetworkProxySettings) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn get_network_proxy() -> Result<NetworkProxySettings, String> {
+pub fn get_network_proxy() -> Result<NetworkProxySettings, crate::error::AppError> {
     Ok(
-        crate::unified_config::read_settings("network_proxy", "network-proxy.json", validate)?
+        crate::unified_config::read_settings("network_proxy", "network-proxy.json", validate)
+            .map_err(crate::error::AppError::Io)?
             .unwrap_or_default(),
     )
 }
 
 #[tauri::command]
-pub fn set_network_proxy(mut settings: NetworkProxySettings) -> Result<(), String> {
+pub fn set_network_proxy(mut settings: NetworkProxySettings) -> Result<(), crate::error::AppError> {
     settings.address = settings.address.trim().to_owned();
-    validate(&settings)?;
+    validate(&settings).map_err(crate::error::AppError::InvalidInput)?;
     crate::unified_config::update_settings("network_proxy", "network-proxy.json", validate, |_| {
         Ok((settings, ()))
     })
+    .map_err(crate::error::AppError::Io)
 }
 
 #[cfg(test)]

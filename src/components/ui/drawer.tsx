@@ -51,78 +51,70 @@ function Drawer({
 }
 Drawer.displayName = "Drawer";
 
-const DrawerTrigger = React.forwardRef<HTMLButtonElement, UIDrawerTriggerProps & { asChild?: boolean }>(
-  ({ asChild = false, children, ...props }, ref) => {
-    if (asChild && React.isValidElement(children)) {
-      return <UIDrawerTrigger {...props} ref={ref} render={children} />;
-    }
-    return (
-      <UIDrawerTrigger {...props} ref={ref}>
-        {children}
-      </UIDrawerTrigger>
-    );
-  },
-);
-DrawerTrigger.displayName = "DrawerTrigger";
+function DrawerTrigger({ asChild = false, children, ref, ...props }: UIDrawerTriggerProps & { asChild?: boolean }) {
+  if (asChild && React.isValidElement(children)) {
+    return <UIDrawerTrigger {...props} ref={ref} render={children} />;
+  }
+  return (
+    <UIDrawerTrigger {...props} ref={ref}>
+      {children}
+    </UIDrawerTrigger>
+  );
+}
 
 function DrawerPortal({ children }: { children?: React.ReactNode }) {
   return <>{children}</>;
 }
 
-const DrawerClose = React.forwardRef<HTMLButtonElement, UIDrawerCloseProps & { asChild?: boolean }>(
-  ({ asChild = false, children, ...props }, ref) => {
-    if (asChild && React.isValidElement(children)) {
-      return <UIDrawerClose {...props} ref={ref} render={children} />;
-    }
-    return (
-      <UIDrawerClose {...props} ref={ref}>
-        {children}
-      </UIDrawerClose>
-    );
-  },
-);
-DrawerClose.displayName = "DrawerClose";
+function DrawerClose({ asChild = false, children, ref, ...props }: UIDrawerCloseProps & { asChild?: boolean }) {
+  if (asChild && React.isValidElement(children)) {
+    return <UIDrawerClose {...props} ref={ref} render={children} />;
+  }
+  return (
+    <UIDrawerClose {...props} ref={ref}>
+      {children}
+    </UIDrawerClose>
+  );
+}
 
-const DrawerOverlay = React.forwardRef<HTMLDivElement, UIDrawerBackdropProps>(({ className, ...props }, ref) => (
-  <UIDrawerBackdrop
-    ref={ref}
-    className={cn("windows-overlay fixed inset-0 z-50 bg-[var(--overlay)]", className)}
-    {...props}
-  />
-));
-DrawerOverlay.displayName = "DrawerOverlay";
+function DrawerOverlay({ className, ref, ...props }: UIDrawerBackdropProps) {
+  return (
+    <UIDrawerBackdrop
+      ref={ref}
+      className={cn("windows-overlay fixed inset-0 z-50 bg-[var(--overlay)]", className)}
+      {...props}
+    />
+  );
+}
 
 type DrawerContentProps = Omit<UIDrawerContentProps, "children"> & {
   children?: React.ReactNode;
 };
 
-const DrawerContent = React.forwardRef<HTMLDivElement, DrawerContentProps>(
-  ({ className, children, initialFocus, onClick, ...props }, ref) => {
-    const autoFocus = React.useContext(DrawerAutoFocusContext);
-    return (
-      <>
-        <DrawerOverlay />
-        <UIDrawerContent
-          ref={ref}
-          initialFocus={initialFocus ?? (autoFocus ? undefined : "none")}
-          onClick={(event) => {
-            event.stopPropagation();
-            onClick?.(event);
-          }}
-          className={cn(
-            "bg-background fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col rounded-t-[10px] border",
-            className,
-          )}
-          {...props}
-        >
-          <div className="bg-muted mx-auto mt-4 h-2 w-[100px] rounded-full" />
-          {children}
-        </UIDrawerContent>
-      </>
-    );
-  },
-);
-DrawerContent.displayName = "DrawerContent";
+function DrawerContent({ className, children, initialFocus, onClick, ref, ...props }: DrawerContentProps) {
+  const autoFocus = React.useContext(DrawerAutoFocusContext);
+  return (
+    <>
+      <DrawerOverlay />
+      <UIDrawerContent
+        ref={ref}
+        initialFocus={initialFocus ?? (autoFocus ? undefined : "none")}
+        onClick={(event) => {
+          event.stopPropagation();
+          onClick?.(event);
+        }}
+        className={cn(
+          "bg-background fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col rounded-t-[10px] border",
+          className,
+        )}
+        {...props}
+      >
+        <div className="bg-muted mx-auto mt-4 h-2 w-[100px] rounded-full" />
+        {children}
+      </UIDrawerContent>
+    </>
+  );
+}
 
 const DrawerHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div className={cn("grid gap-1.5 p-4 text-center sm:text-left", className)} {...props} />
@@ -134,10 +126,13 @@ const DrawerFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivEleme
 );
 DrawerFooter.displayName = "DrawerFooter";
 
-const DrawerTitle = React.forwardRef<
-  HTMLHeadingElement,
-  React.ComponentProps<typeof UIDrawerTitle> & { asChild?: boolean }
->(({ asChild = false, className, children, ...props }, ref) => {
+function DrawerTitle({
+  asChild = false,
+  className,
+  children,
+  ref,
+  ...props
+}: React.ComponentProps<typeof UIDrawerTitle> & { asChild?: boolean }) {
   if (asChild && React.isValidElement(children)) {
     return (
       <UIDrawerTitle
@@ -153,13 +148,15 @@ const DrawerTitle = React.forwardRef<
       {children}
     </UIDrawerTitle>
   );
-});
-DrawerTitle.displayName = "DrawerTitle";
+}
 
-const DrawerDescription = React.forwardRef<
-  HTMLParagraphElement,
-  React.ComponentProps<typeof UIDrawerDescription> & { asChild?: boolean }
->(({ asChild = false, className, children, ...props }, ref) => {
+function DrawerDescription({
+  asChild = false,
+  className,
+  children,
+  ref,
+  ...props
+}: React.ComponentProps<typeof UIDrawerDescription> & { asChild?: boolean }) {
   if (asChild && React.isValidElement(children)) {
     return (
       <UIDrawerDescription
@@ -175,8 +172,7 @@ const DrawerDescription = React.forwardRef<
       {children}
     </UIDrawerDescription>
   );
-});
-DrawerDescription.displayName = "DrawerDescription";
+}
 
 export {
   Drawer,

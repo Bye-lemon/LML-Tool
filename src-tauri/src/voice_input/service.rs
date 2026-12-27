@@ -20,7 +20,8 @@ use std::{
 use tauri::Manager;
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
 
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Default, Serialize, specta::Type)]
+#[serde(rename = "VoiceStatus")]
 pub struct Status {
     pub phase: String,
     pub text: Option<String>,
@@ -145,6 +146,7 @@ impl Service {
         std::thread::Builder::new()
             .name("voice-service".into())
             .spawn(move || {
+                // SAFETY: Initializes COM MTA on this dedicated voice worker thread; paired with `CoUninitialize` on exit.
                 if let Err(error) = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok() } {
                     if let Ok(mut status) = worker_status.lock() {
                         status.error = Some(error.to_string());
@@ -168,6 +170,7 @@ impl Service {
                         }
                     }
                 }
+                // SAFETY: Balances the successful `CoInitializeEx` call on this same thread before exit.
                 unsafe {
                     CoUninitialize();
                 }

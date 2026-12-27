@@ -584,6 +584,15 @@ pub async fn materials_logos_search(
     id: String,
     request: MaterialLogoSearchRequest,
     output: Channel<MaterialProgress>,
+) -> Result<MaterialLogoSearchResult, crate::error::AppError> {
+    materials_logos_search_cmd_inner(id, request, output)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn materials_logos_search_cmd_inner(
+    id: String,
+    request: MaterialLogoSearchRequest,
+    output: Channel<MaterialProgress>,
 ) -> Result<MaterialLogoSearchResult, String> {
     if request.query.len() > 512
         || request.limit == 0
@@ -900,10 +909,7 @@ fn notice(catalog: &Catalog, item: &MaterialLogo) -> Result<String, String> {
     Ok(format!("{} · {} · {}\n原始文件：{}\n品牌：{}\n品牌规范：{}\n目录版本：{}\n库代码许可：{}\n{}\n{}\n\n{}", item.name, item.variant, item.theme, item.preview_url, item.brand_url.as_deref().unwrap_or("来源未提供"), item.guidelines_url.as_deref().unwrap_or("来源未提供"), catalog.revision, source.license, source.license_url, RIGHTS, catalog.license_text))
 }
 fn escape(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
+    quick_xml::escape::escape(value).into_owned()
 }
 fn annotated(
     raw: &str,
@@ -923,6 +929,14 @@ fn annotated(
 }
 #[tauri::command]
 pub async fn materials_logos_prepare(
+    id: String,
+    asset: MaterialLogoRef,
+) -> Result<MaterialLogoPrepared, crate::error::AppError> {
+    materials_logos_prepare_cmd_inner(id, asset)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn materials_logos_prepare_cmd_inner(
     id: String,
     asset: MaterialLogoRef,
 ) -> Result<MaterialLogoPrepared, String> {
@@ -1035,6 +1049,17 @@ pub async fn materials_logos_download(
     asset: MaterialLogoRef,
     format: String,
     size: u32,
+) -> Result<Option<MaterialExportResult>, crate::error::AppError> {
+    materials_logos_download_cmd_inner(app, id, asset, format, size)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn materials_logos_download_cmd_inner(
+    app: tauri::AppHandle,
+    id: String,
+    asset: MaterialLogoRef,
+    format: String,
+    size: u32,
 ) -> Result<Option<MaterialExportResult>, String> {
     if !matches!(format.as_str(), "svg" | "png") {
         return Err("Logo 下载格式无效".into());
@@ -1100,6 +1125,15 @@ async fn download_logo(
 }
 #[tauri::command]
 pub async fn materials_logos_copy_png(
+    window: tauri::WebviewWindow,
+    asset: MaterialLogoRef,
+    size: u32,
+) -> Result<(), crate::error::AppError> {
+    materials_logos_copy_png_cmd_inner(window, asset, size)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn materials_logos_copy_png_cmd_inner(
     window: tauri::WebviewWindow,
     asset: MaterialLogoRef,
     size: u32,

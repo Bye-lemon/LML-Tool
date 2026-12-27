@@ -50,22 +50,19 @@ function DropdownMenuPortal({ children }: { children?: React.ReactNode }) {
   return <>{children}</>;
 }
 
-const DropdownMenuTrigger = React.forwardRef<HTMLButtonElement, MenuTriggerProps>(
-  ({ asChild = false, children, ...props }, ref) => {
-    if (asChild && React.isValidElement(children)) {
-      return <MenuTrigger {...props} ref={ref} render={children} />;
-    }
-    return (
-      <MenuTrigger {...props} ref={ref}>
-        {children}
-      </MenuTrigger>
-    );
-  },
-);
-DropdownMenuTrigger.displayName = "DropdownMenuTrigger";
+function DropdownMenuTrigger({ asChild = false, children, ref, ...props }: MenuTriggerProps) {
+  if (asChild && React.isValidElement(children)) {
+    return <MenuTrigger {...props} ref={ref} render={children} />;
+  }
+  return (
+    <MenuTrigger {...props} ref={ref}>
+      {children}
+    </MenuTrigger>
+  );
+}
 
-const DropdownMenuSubTrigger = React.forwardRef<HTMLDivElement, MenuSubTriggerProps>(
-  ({ className, inset, children, ...props }, ref) => (
+function DropdownMenuSubTrigger({ className, inset, children, ref, ...props }: MenuSubTriggerProps) {
+  return (
     <MenuSubTrigger
       ref={ref}
       className={cn(
@@ -78,12 +75,11 @@ const DropdownMenuSubTrigger = React.forwardRef<HTMLDivElement, MenuSubTriggerPr
       {children}
       <ChevronRight className="ml-auto" />
     </MenuSubTrigger>
-  ),
-);
-DropdownMenuSubTrigger.displayName = "DropdownMenuSubTrigger";
+  );
+}
 
-const DropdownMenuSubContent = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof MenuSubContent>>(
-  ({ className, onClick, ...props }, ref) => (
+function DropdownMenuSubContent({ className, onClick, ref, ...props }: React.ComponentProps<typeof MenuSubContent>) {
+  return (
     <MenuSubContent
       ref={ref}
       onClick={(event) => {
@@ -96,12 +92,18 @@ const DropdownMenuSubContent = React.forwardRef<HTMLDivElement, React.ComponentP
       )}
       {...props}
     />
-  ),
-);
-DropdownMenuSubContent.displayName = "DropdownMenuSubContent";
+  );
+}
 
-const DropdownMenuContent = React.forwardRef<HTMLDivElement, MenuContentProps>(
-  ({ className, sideOffset = 4, position: _position, onClick, ...props }, ref) => (
+function DropdownMenuContent({
+  className,
+  sideOffset = 4,
+  position: _position,
+  onClick,
+  ref,
+  ...props
+}: MenuContentProps) {
+  return (
     <MenuContent
       ref={ref}
       sideOffset={sideOffset}
@@ -115,12 +117,11 @@ const DropdownMenuContent = React.forwardRef<HTMLDivElement, MenuContentProps>(
       )}
       {...props}
     />
-  ),
-);
-DropdownMenuContent.displayName = "DropdownMenuContent";
+  );
+}
 
-const DropdownMenuItem = React.forwardRef<HTMLDivElement, MenuItemProps>(
-  ({ className, inset, asChild = false, children, ...props }, ref) => (
+function DropdownMenuItem({ className, inset, asChild = false, children, ref, ...props }: MenuItemProps) {
+  return (
     <MenuItem
       ref={ref}
       className={cn(
@@ -133,12 +134,18 @@ const DropdownMenuItem = React.forwardRef<HTMLDivElement, MenuItemProps>(
     >
       {asChild ? undefined : children}
     </MenuItem>
-  ),
-);
-DropdownMenuItem.displayName = "DropdownMenuItem";
+  );
+}
 
-const DropdownMenuCheckboxItem = React.forwardRef<HTMLDivElement, MenuCheckboxItemProps>(
-  ({ className, asChild = false, children, checked, ...props }, ref) => (
+function DropdownMenuCheckboxItem({
+  className,
+  asChild = false,
+  children,
+  checked,
+  ref,
+  ...props
+}: MenuCheckboxItemProps) {
+  return (
     <MenuCheckboxItem
       ref={ref}
       className={cn(
@@ -160,57 +167,56 @@ const DropdownMenuCheckboxItem = React.forwardRef<HTMLDivElement, MenuCheckboxIt
         </>
       )}
     </MenuCheckboxItem>
-  ),
-);
-DropdownMenuCheckboxItem.displayName = "DropdownMenuCheckboxItem";
+  );
+}
 
-const DropdownMenuRadioItem = React.forwardRef<
-  HTMLDivElement,
-  Omit<React.ComponentProps<typeof MenuRadioItem>, "children"> & { children?: React.ReactNode }
->(({ className, children, ...props }, ref) => (
-  <MenuRadioItem
-    ref={ref}
-    className={cn(
-      "windows-menu-item focus:bg-accent focus:text-accent-foreground relative flex min-h-8 cursor-default items-center rounded-md py-1.5 pr-2 pl-8 text-sm transition-colors outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50",
-      className,
-    )}
-    {...props}
-  >
-    <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
-      <MenuItemIndicator>
-        <span aria-hidden="true" className="size-2 rounded-full bg-current" />
-      </MenuItemIndicator>
-    </span>
-    {children}
-  </MenuRadioItem>
-));
-DropdownMenuRadioItem.displayName = "DropdownMenuRadioItem";
+function DropdownMenuRadioItem({
+  className,
+  children,
+  ref,
+  ...props
+}: Omit<React.ComponentProps<typeof MenuRadioItem>, "children"> & { children?: React.ReactNode }) {
+  return (
+    <MenuRadioItem
+      ref={ref}
+      className={cn(
+        "windows-menu-item focus:bg-accent focus:text-accent-foreground relative flex min-h-8 cursor-default items-center rounded-md py-1.5 pr-2 pl-8 text-sm transition-colors outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50",
+        className,
+      )}
+      {...props}
+    >
+      <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
+        <MenuItemIndicator>
+          <span aria-hidden="true" className="size-2 rounded-full bg-current" />
+        </MenuItemIndicator>
+      </span>
+      {children}
+    </MenuRadioItem>
+  );
+}
 
-const DropdownMenuLabel = React.forwardRef<
-  HTMLDivElement,
-  React.ComponentProps<typeof MenuGroupLabel> & { inset?: boolean }
->(({ className, inset, ...props }, ref) => (
-  <MenuGroupLabel
-    ref={ref}
-    className={cn("px-2 py-1.5 text-sm font-semibold", inset && "pl-8", className)}
-    {...props}
-  />
-));
-DropdownMenuLabel.displayName = "DropdownMenuLabel";
+function DropdownMenuLabel({
+  className,
+  inset,
+  ref,
+  ...props
+}: React.ComponentProps<typeof MenuGroupLabel> & { inset?: boolean }) {
+  return (
+    <MenuGroupLabel
+      ref={ref}
+      className={cn("px-2 py-1.5 text-sm font-semibold", inset && "pl-8", className)}
+      {...props}
+    />
+  );
+}
 
-const DropdownMenuSeparator = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof MenuSeparator>>(
-  ({ className, ...props }, ref) => (
-    <MenuSeparator ref={ref} className={cn("bg-muted -mx-1 my-1 h-px", className)} {...props} />
-  ),
-);
-DropdownMenuSeparator.displayName = "DropdownMenuSeparator";
+function DropdownMenuSeparator({ className, ref, ...props }: React.ComponentProps<typeof MenuSeparator>) {
+  return <MenuSeparator ref={ref} className={cn("bg-muted -mx-1 my-1 h-px", className)} {...props} />;
+}
 
-const DropdownMenuShortcut = React.forwardRef<HTMLSpanElement, React.ComponentProps<typeof MenuShortcut>>(
-  ({ className, ...props }, ref) => (
-    <MenuShortcut ref={ref} className={cn("ml-auto text-xs tracking-widest opacity-60", className)} {...props} />
-  ),
-);
-DropdownMenuShortcut.displayName = "DropdownMenuShortcut";
+function DropdownMenuShortcut({ className, ref, ...props }: React.ComponentProps<typeof MenuShortcut>) {
+  return <MenuShortcut ref={ref} className={cn("ml-auto text-xs tracking-widest opacity-60", className)} {...props} />;
+}
 
 export {
   DropdownMenu,

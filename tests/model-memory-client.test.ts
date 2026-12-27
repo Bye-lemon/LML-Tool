@@ -3,11 +3,12 @@ import { modelMemoryEstimate, modelMemoryFiles } from "@/lib/model-memory";
 
 const native = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({
+  invoke: native.invoke,
   Channel: class {
     onmessage?: (value: unknown) => void;
   },
 }));
-vi.mock("@/lib/model-toolchain-command", () => ({ invokeModelToolchain: native.invoke }));
+vi.mock("@/lib/model-toolchain-command", () => ({ requireModelToolchainDesktop: () => {} }));
 
 beforeEach(() => {
   native.invoke.mockReset();

@@ -51,10 +51,15 @@ try {
     )) {
       const text = git(["show", `:${path}`]);
       if (/\.(ts|tsx|css)$/.test(path) || /^tests\/.*\.mjs$/.test(path)) {
-        const options = (await prettier.resolveConfig(path)) ?? {};
-        if (!(await prettier.check(text, { ...options, filepath: path }))) {
-          console.error(`Formatting failed in staged file: ${path}`);
-          formatFailed = true;
+        const fileInfo = await prettier.getFileInfo(path, {
+          ignorePath: existsSync(".prettierignore") ? ".prettierignore" : undefined,
+        });
+        if (!fileInfo.ignored) {
+          const options = (await prettier.resolveConfig(path)) ?? {};
+          if (!(await prettier.check(text, { ...options, filepath: path }))) {
+            console.error(`Formatting failed in staged file: ${path}`);
+            formatFailed = true;
+          }
         }
       }
       if (/\.(ts|tsx|js|mjs)$/.test(path)) results.push(...(await eslint.lintText(text, { filePath: path })));

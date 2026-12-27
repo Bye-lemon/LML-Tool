@@ -17,7 +17,7 @@ const DECODE_PREVIEW_LIMIT: usize = 100;
 const PREVIEW_BYTES: usize = 2048;
 static JOB: Mutex<Option<Job>> = Mutex::new(None);
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 pub struct Sample {
     #[serde(default)]
     pub source_field: Option<String>,
@@ -32,7 +32,7 @@ pub struct Sample {
     pub text: Option<String>,
     pub error: Option<String>,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 pub struct Source {
     pub file: String,
     pub field: String,
@@ -40,7 +40,7 @@ pub struct Source {
     pub parsed: usize,
     pub limited: bool,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 pub struct BenchmarkRequest {
     pub models: Vec<String>,
     pub samples: Vec<Sample>,
@@ -59,7 +59,7 @@ fn default_budget() -> usize {
 fn default_skip_special() -> bool {
     true
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 pub struct BenchmarkProgress {
     pub id: u64,
     pub phase: String,
@@ -68,7 +68,7 @@ pub struct BenchmarkProgress {
     pub current_model: String,
     pub error: Option<String>,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 pub struct Row {
     pub sample: usize,
     pub tokens: Option<usize>,
@@ -86,7 +86,7 @@ pub struct Row {
     pub decoded_truncated: bool,
     pub decode_error: Option<String>,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 pub struct Summary {
     pub success: usize,
     pub empty: usize,
@@ -110,19 +110,19 @@ pub struct Summary {
     pub roundtrip_loss_ratio: Option<f64>,
     pub decode_failed: usize,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 pub struct GroupReport {
     pub group: Option<String>,
     pub summary: Summary,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 pub struct TokenFrequency {
     pub id: u32,
     pub token: String,
     pub token_truncated: bool,
     pub count: usize,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 pub struct ModelReport {
     pub model: String,
     pub revision: Option<String>,
@@ -142,7 +142,7 @@ pub struct ModelReport {
     pub byte_fallback_ratio: Option<f64>,
     pub subword_ratio: Option<f64>,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 pub struct BenchmarkReport {
     pub version: u32,
     pub id: u64,
@@ -657,7 +657,7 @@ fn apply_task_status(job: &mut Job, status: Result<crate::task_manager::TaskSnap
     }
 }
 #[tauri::command]
-pub fn nlp_benchmark_status() -> Result<Option<BenchmarkProgress>, String> {
+pub fn nlp_benchmark_status() -> Result<Option<BenchmarkProgress>, crate::error::AppError> {
     let mut job = JOB.lock().unwrap_or_else(|error| error.into_inner());
     if let Some(job) = job.as_mut() {
         refresh_progress(job);
@@ -665,7 +665,10 @@ pub fn nlp_benchmark_status() -> Result<Option<BenchmarkProgress>, String> {
     Ok(job.as_ref().map(|job| job.progress.clone()))
 }
 #[tauri::command]
-pub fn nlp_benchmark_result(id: u64) -> Result<BenchmarkReport, String> {
+pub fn nlp_benchmark_result(id: u64) -> Result<BenchmarkReport, crate::error::AppError> {
+    nlp_benchmark_result_cmd_inner(id).map_err(crate::error::AppError::Internal)
+}
+fn nlp_benchmark_result_cmd_inner(id: u64) -> Result<BenchmarkReport, String> {
     let mut job = JOB.lock().unwrap_or_else(|error| error.into_inner());
     if let Some(job) = job.as_mut() {
         refresh_progress(job);
@@ -676,7 +679,10 @@ pub fn nlp_benchmark_result(id: u64) -> Result<BenchmarkReport, String> {
         .ok_or_else(|| "结果尚未完成或已被新任务替换".into())
 }
 #[tauri::command]
-pub fn nlp_benchmark_cancel(id: u64) -> Result<(), String> {
+pub fn nlp_benchmark_cancel(id: u64) -> Result<(), crate::error::AppError> {
+    nlp_benchmark_cancel_cmd_inner(id).map_err(crate::error::AppError::Internal)
+}
+fn nlp_benchmark_cancel_cmd_inner(id: u64) -> Result<(), String> {
     let mut registry = JOB.lock().unwrap_or_else(|error| error.into_inner());
     let job = registry
         .as_mut()

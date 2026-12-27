@@ -1,6 +1,6 @@
 use tauri_plugin_opener::OpenerExt;
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize, specta::Type)]
 pub struct DesktopDestination {
     pub label: String,
     pub route: String,
@@ -21,14 +21,16 @@ pub fn recent_destinations() -> Vec<DesktopDestination> {
         .collect()
 }
 
+use crate::error::AppError;
+
 #[tauri::command]
-pub async fn sync_desktop_destinations(entries: Vec<DesktopDestination>) -> Result<(), String> {
+pub async fn sync_desktop_destinations(entries: Vec<DesktopDestination>) -> Result<(), AppError> {
     if entries.len() > 6
         || entries.iter().any(|entry| {
             entry.label.len() > 120 || crate::startup_nav::normalize_route(&entry.route).is_none()
         })
     {
-        return Err("无效的工具入口".into());
+        return Err(AppError::InvalidInput("无效的工具入口".into()));
     }
     crate::blocking::run(move || {
         let path = recent_path();
@@ -47,19 +49,23 @@ pub async fn sync_desktop_destinations(entries: Vec<DesktopDestination>) -> Resu
             .collect::<Vec<_>>();
         crate::platform::refresh_jump_list(&refs)
     })
-    .await?
+    .await
+    .map_err(AppError::Internal)?
+    .map_err(AppError::Io)
 }
 
 #[tauri::command]
-pub fn reveal_in_explorer(app: tauri::AppHandle, path: String) -> Result<(), String> {
+pub fn reveal_in_explorer(app: tauri::AppHandle, path: String) -> Result<(), AppError> {
     let path = std::path::PathBuf::from(path);
     if !path.is_absolute() {
-        return Err("需要完整的磁盘路径".into());
+        return Err(AppError::InvalidInput("需要完整的磁盘路径".into()));
     }
-    let canonical = path.canonicalize().map_err(|_| "路径不存在或不可访问")?;
+    let canonical = path
+        .canonicalize()
+        .map_err(|_| AppError::NotFound("路径不存在或不可访问".into()))?;
     app.opener()
         .reveal_item_in_dir(canonical)
-        .map_err(|e| e.to_string())
+        .map_err(|e| AppError::Internal(e.to_string()))
 }
 
 fn xml(value: &str) -> String {
@@ -72,10 +78,15 @@ fn xml(value: &str) -> String {
 }
 
 #[tauri::command]
-pub fn show_native_notification(title: String, body: String, route: String) -> Result<(), String> {
-    let route = crate::startup_nav::normalize_route(&route).ok_or("无效的通知目标")?;
+pub fn show_native_notification(
+    title: String,
+    body: String,
+    route: String,
+) -> Result<(), AppError> {
+    let route = crate::startup_nav::normalize_route(&route)
+        .ok_or_else(|| AppError::InvalidInput("无效的通知目标".into()))?;
     if title.len() > 512 || body.len() > 4096 {
-        return Err("通知内容过长".into());
+        return Err(AppError::InvalidInput("通知内容过长".into()));
     }
     #[cfg(windows)]
     {
@@ -86,6 +97,7 @@ pub fn show_native_notification(title: String, body: String, route: String) -> R
             UI::Notifications::{ToastNotification, ToastNotificationManager},
         };
         // Protocol activation survives both a running process and a cold start after installation.
+        // SAFETY: Initializes WinRT on the current worker thread; paired with `RoUninitialize` below if `S_OK`.
         let initialized = unsafe { RoInitialize(RO_INIT_MULTITHREADED).is_ok() };
         let result = (|| -> windows::core::Result<()> {
             let document = XmlDocument::new()?;
@@ -99,12 +111,13 @@ pub fn show_native_notification(title: String, body: String, route: String) -> R
             notifier.Show(&toast)
         })();
         if initialized {
+            // SAFETY: Matches the successful `RoInitialize` call above on the same thread.
             unsafe {
                 RoUninitialize();
             }
         }
-        result.map_err(|e| e.to_string())
+        result.map_err(|e| AppError::Internal(e.to_string()))
     }
     #[cfg(not(windows))]
-    Err("Windows only".into())
+    Err(AppError::Internal("Windows only".into()))
 }

@@ -14,14 +14,14 @@ use tauri::{AppHandle, Manager};
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct CredentialKeyStatus {
     pub key: String,
     pub label: String,
     pub stored: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct ToolchainSummaryDto {
     pub node_available: bool,
     pub python_available: bool,
@@ -29,7 +29,7 @@ pub struct ToolchainSummaryDto {
     pub pypi_index: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct HealthStatusDto {
     pub app_version: String,
     pub config_dir: String,
@@ -47,7 +47,7 @@ pub struct HealthStatusDto {
     pub checks: Vec<HealthCheckItem>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct HealthCheckItem {
     pub id: String,
     pub label: String,
@@ -128,12 +128,10 @@ pub fn collect_credential_status() -> Result<Vec<CredentialKeyStatus>, String> {
 }
 
 async fn probe_network_online() -> Option<bool> {
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(3))
-        .build()
-        .ok()?;
+    let client = crate::http_client::shared().ok()?;
     client
         .get("https://aws.amazon.com")
+        .timeout(std::time::Duration::from_secs(3))
         .send()
         .await
         .map(|r| r.status().is_success())
@@ -341,22 +339,46 @@ pub fn nav_links_for_jump_list() -> Vec<(String, String)> {
 }
 
 #[tauri::command]
-pub fn list_operation_logs(limit: Option<usize>) -> Result<Vec<AuditLogEntry>, String> {
+pub fn list_operation_logs(
+    limit: Option<usize>,
+) -> Result<Vec<AuditLogEntry>, crate::error::AppError> {
+    list_operation_logs_cmd_inner(limit).map_err(crate::error::AppError::Internal)
+}
+fn list_operation_logs_cmd_inner(limit: Option<usize>) -> Result<Vec<AuditLogEntry>, String> {
     audit::read_operation_logs(limit.unwrap_or(100))
 }
 
 #[tauri::command]
-pub fn get_credential_status() -> Result<Vec<CredentialKeyStatus>, String> {
+pub fn get_credential_status() -> Result<Vec<CredentialKeyStatus>, crate::error::AppError> {
+    get_credential_status_cmd_inner().map_err(crate::error::AppError::Internal)
+}
+fn get_credential_status_cmd_inner() -> Result<Vec<CredentialKeyStatus>, String> {
     collect_credential_status()
 }
 
 #[tauri::command]
-pub async fn get_health_status(app: AppHandle) -> Result<HealthStatusDto, String> {
+pub async fn get_health_status(app: AppHandle) -> Result<HealthStatusDto, crate::error::AppError> {
+    get_health_status_cmd_inner(app)
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn get_health_status_cmd_inner(app: AppHandle) -> Result<HealthStatusDto, String> {
     build_health_status(&app).await
 }
 
 #[tauri::command]
-pub async fn export_diagnostic_bundle(app: AppHandle, path: String) -> Result<String, String> {
+pub async fn export_diagnostic_bundle(
+    app: AppHandle,
+    path: String,
+) -> Result<String, crate::error::AppError> {
+    export_diagnostic_bundle_cmd_inner(app, path)
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn export_diagnostic_bundle_cmd_inner(
+    app: AppHandle,
+    path: String,
+) -> Result<String, String> {
     write_diagnostic_bundle(Path::new(&path), &app).await
 }
 
@@ -365,7 +387,10 @@ pub fn nav_links_for_jump_list_internal() -> Result<Vec<(String, String)>, Strin
 }
 
 #[tauri::command]
-pub fn refresh_windows_jump_list() -> Result<(), String> {
+pub fn refresh_windows_jump_list() -> Result<(), crate::error::AppError> {
+    refresh_windows_jump_list_cmd_inner().map_err(crate::error::AppError::Internal)
+}
+fn refresh_windows_jump_list_cmd_inner() -> Result<(), String> {
     let extra: Vec<(String, String)> = nav_links_for_jump_list();
     let refs: Vec<(&str, &str)> = extra
         .iter()
@@ -375,11 +400,17 @@ pub fn refresh_windows_jump_list() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn consume_startup_navigation() -> Result<Option<String>, String> {
+pub fn consume_startup_navigation() -> Result<Option<String>, crate::error::AppError> {
+    consume_startup_navigation_cmd_inner().map_err(crate::error::AppError::Internal)
+}
+fn consume_startup_navigation_cmd_inner() -> Result<Option<String>, String> {
     Ok(crate::startup_nav::take_pending_path())
 }
 
 #[tauri::command]
-pub fn consume_startup_open_url() -> Result<Option<String>, String> {
+pub fn consume_startup_open_url() -> Result<Option<String>, crate::error::AppError> {
+    consume_startup_open_url_cmd_inner().map_err(crate::error::AppError::Internal)
+}
+fn consume_startup_open_url_cmd_inner() -> Result<Option<String>, String> {
     Ok(crate::startup_nav::take_pending_open_url())
 }

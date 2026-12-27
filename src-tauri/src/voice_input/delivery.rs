@@ -28,6 +28,7 @@ pub fn validate_target(reader: &ContextReader, target: &InputTarget) -> Result<(
         return Err("输入目标已变化，结果已保留".into());
     }
     reader.validate_position(target)?;
+    // SAFETY: `GetAsyncKeyState` is a stateless Win32 query taking only virtual-key scalar codes.
     if unsafe {
         [0x10, 0x11, 0x12, 0x5B, 0x5C]
             .iter()
@@ -74,12 +75,15 @@ pub fn type_text(
     if cancelled.load(Ordering::Acquire) {
         return Err("本次语音输入已取消".into());
     }
+    // SAFETY: `events` is a contiguous initialized slice of `INPUT` structs with matching element size.
     let sent = unsafe { SendInput(&events, std::mem::size_of::<INPUT>() as i32) };
     if sent as usize != events.len() {
         if sent > 0
+            // SAFETY: Every element in `events` was constructed with the `ki` union variant active.
             && unsafe { events[sent as usize - 1].Anonymous.ki.dwFlags == KEYEVENTF_UNICODE }
         {
             let mut release = events[sent as usize - 1];
+            // SAFETY: `release` was initialized with the `ki` variant active; slice has one valid `INPUT`.
             unsafe {
                 release.Anonymous.ki.dwFlags |= KEYEVENTF_KEYUP;
                 let _ = SendInput(&[release], std::mem::size_of::<INPUT>() as i32);

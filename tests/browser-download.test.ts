@@ -82,8 +82,8 @@ it.each([false, true])("cleans up the anchor and defers URL release when click f
   vi.stubGlobal(
     "URL",
     class extends URL {
-      static createObjectURL = () => "blob:download";
-      static revokeObjectURL = revoke;
+      static override createObjectURL = () => "blob:download";
+      static override revokeObjectURL = revoke;
     },
   );
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
@@ -104,7 +104,7 @@ it("returns false and reports object URL creation failures", async () => {
   vi.stubGlobal(
     "URL",
     class extends URL {
-      static createObjectURL = () => {
+      static override createObjectURL = () => {
         throw new Error("allocation failed");
       };
     },

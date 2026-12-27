@@ -2,6 +2,8 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     "src/main.tsx",
+    "src/tray-popover.tsx",
+    "src/voice-overlay.tsx",
     "scripts/*.mjs",
     "tests/**/*.{test.ts,test.tsx,test.mjs}",
     "tests/smoke/*.html",

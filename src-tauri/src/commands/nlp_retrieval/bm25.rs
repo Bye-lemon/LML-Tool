@@ -2,7 +2,7 @@
 //! as Tantivy 0.26.2 Bm25Weight so default parameters agree within rounding error.
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Bm25Params {
     pub k1: f32,

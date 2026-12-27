@@ -14,7 +14,8 @@ import {
 } from "@/lib/decision-lab";
 
 const api = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/model-toolchain-command", () => ({ invokeModelToolchain: api }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: api }));
+vi.mock("@/lib/model-toolchain-command", () => ({ requireModelToolchainDesktop: () => {} }));
 const draft = (): DecisionDraft => ({
   ...initialDecisionDraft(),
   state: '{"text":"待评估内容"}',
@@ -445,6 +446,7 @@ describe("Jev 1.14 images and Box", () => {
     expect(api).toHaveBeenCalledWith(
       "run_decision_experiment",
       expect.objectContaining({ longContext: true, payload: expect.objectContaining({ assets: expect.any(Object) }) }),
+      undefined,
     );
   });
 });

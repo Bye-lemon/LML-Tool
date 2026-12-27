@@ -24,6 +24,9 @@ const composition = [
   { key: "blanks", label: "空白", color: "var(--border)" },
 ] as const;
 
+const COMPACT_NUMBER = new Intl.NumberFormat("zh-CN", { notation: "compact" });
+const COMPACT_NUMBER_1 = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 });
+
 /** Production charts share the report and language-filter contract. */
 export function TanStackCodeStatsCharts({
   report,
@@ -34,9 +37,9 @@ export function TanStackCodeStatsCharts({
   language: string;
   onLanguageChange: (language: string) => void;
 }) {
-  const distribution = languageDistribution(report.languages);
+  const distribution = useMemo(() => languageDistribution(report.languages), [report.languages]);
   const donut = useMemo(() => {
-    const rows = languageDistribution(report.languages);
+    const rows = distribution;
     return defineChart({
       marks: [
         polar({
@@ -80,7 +83,7 @@ export function TanStackCodeStatsCharts({
         },
       },
     });
-  }, [report]);
+  }, [distribution, report.totals.code]);
   const stacked = useMemo(() => {
     const ranked = [...report.languages]
       .sort((a, b) => b.code - a.code || a.language.localeCompare(b.language))
@@ -105,7 +108,7 @@ export function TanStackCodeStatsCharts({
           grid: true,
           axis: {
             label: "行数",
-            ticks: { format: (value) => new Intl.NumberFormat("zh-CN", { notation: "compact" }).format(Number(value)) },
+            ticks: { format: (value) => COMPACT_NUMBER.format(Number(value)) },
           },
         },
         y: {
@@ -143,7 +146,7 @@ export function TanStackCodeStatsCharts({
         },
       },
     });
-  }, [report]);
+  }, [report.languages]);
   function select(name: string) {
     if (report.languages.some((row) => row.language === name)) onLanguageChange(language === name ? "" : name);
   }
@@ -171,9 +174,7 @@ export function TanStackCodeStatsCharts({
                   className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"
                 >
                   <strong className="font-mono text-xl tabular-nums">
-                    {new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 }).format(
-                      report.totals.code,
-                    )}
+                    {COMPACT_NUMBER_1.format(report.totals.code)}
                   </strong>
                   <span className="text-muted-foreground text-xs">代码行</span>
                 </div>

@@ -8,7 +8,10 @@ import process from "node:process";
 
 const require = createRequire(import.meta.url);
 const vite = resolve(dirname(require.resolve("vite/package.json")), "bin/vite.js");
-const result = spawnSync(process.execPath, [vite, "build"], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
+const result = spawnSync(process.execPath, [vite, "build", "--configLoader", "native"], {
+  encoding: "utf8",
+  maxBuffer: 8 * 1024 * 1024,
+});
 process.stdout.write(result.stdout ?? "");
 process.stderr.write(result.stderr ?? "");
 assert.equal(result.status, 0, "Production build failed");

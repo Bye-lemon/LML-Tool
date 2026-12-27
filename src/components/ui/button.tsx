@@ -35,38 +35,47 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
   tooltip?: string;
+  ref?: React.Ref<HTMLButtonElement>;
 }
 
-const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, tooltip, children, type, onClick, ...props }, ref) => {
-    // 只有纯图标按钮才用 tooltip 兜底无障碍名称；带可见文字的按钮保留文字作为名称。
-    const hasTextChild = React.Children.toArray(children).some(
-      (child) => typeof child === "string" || typeof child === "number",
-    );
-    const button = (
-      <UIButton
-        ref={ref}
-        type={type ?? "submit"}
-        className={cn(buttonVariants({ variant, size, className }))}
-        {...(asChild && React.isValidElement(children) ? { render: children } : {})}
-        {...props}
-        onClick={onClick ? (event) => onClick(event as unknown as React.MouseEvent<HTMLButtonElement>) : undefined}
-        aria-label={props["aria-label"] ?? (hasTextChild ? undefined : tooltip)}
-      >
-        {asChild ? undefined : children}
-      </UIButton>
-    );
+function Button({
+  className,
+  variant,
+  size,
+  asChild = false,
+  tooltip,
+  children,
+  type,
+  onClick,
+  ref,
+  ...props
+}: ButtonProps) {
+  // 只有纯图标按钮才用 tooltip 兜底无障碍名称；带可见文字的按钮保留文字作为名称。
+  const hasTextChild = React.Children.toArray(children).some(
+    (child) => typeof child === "string" || typeof child === "number",
+  );
+  const button = (
+    <UIButton
+      ref={ref}
+      type={type ?? "submit"}
+      className={cn(buttonVariants({ variant, size, className }))}
+      {...(asChild && React.isValidElement(children) ? { render: children } : {})}
+      {...props}
+      onClick={onClick ? (event) => onClick(event as unknown as React.MouseEvent<HTMLButtonElement>) : undefined}
+      aria-label={props["aria-label"] ?? (hasTextChild ? undefined : tooltip)}
+    >
+      {asChild ? undefined : children}
+    </UIButton>
+  );
 
-    if (!tooltip || props.disabled) return button;
+  if (!tooltip || props.disabled) return button;
 
-    return (
-      <Tooltip delayDuration={400}>
-        <TooltipTrigger asChild>{button}</TooltipTrigger>
-        <TooltipContent>{tooltip}</TooltipContent>
-      </Tooltip>
-    );
-  },
-);
-Button.displayName = "Button";
+  return (
+    <Tooltip delayDuration={400}>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent>{tooltip}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 export { Button, buttonVariants };

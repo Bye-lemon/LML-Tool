@@ -1,7 +1,8 @@
-import { invoke } from "@tauri-apps/api/core";
 import { createStore, useSelector } from "@tanstack/react-store";
 import { getEmbeddingExperiments, saveAnalysisReport } from "./nlp-embedding-experiments";
 import type { VectorAnalysis } from "./nlp-vector-lab";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta } from "@/lib/command-error";
 
 export type AnalysisSettings = {
   sampleSize: number;
@@ -51,7 +52,7 @@ export function requestVectorAnalysis(id: string, settings: AnalysisSettings, fo
     .catch(() => {})
     .then(() => {
       if (invalidated.has(id)) throw new Error("向量库已删除，忽略待分析任务。");
-      return invoke<VectorAnalysis>("nlp_vector_analyze", { id, options: settings });
+      return wrapSpecta(spectaCommands.nlpVectorAnalyze(id, settings)) as Promise<VectorAnalysis>;
     })
     .then((report) => {
       if (invalidated.has(id)) throw new Error("向量库已删除，忽略分析结果。");

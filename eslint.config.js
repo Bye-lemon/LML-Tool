@@ -5,6 +5,46 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import { REACT_COMPILER_FILES } from "./scripts/react-compiler-scope.mjs";
 
+const FILE_INPUT_RULE = {
+  selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="file"]',
+  message: "文件导入统一使用 src/components/ui/file-dropzone.tsx，隐藏原生文件输入。",
+};
+
+const UI_RESTRICTED_SYNTAX = [
+  FILE_INPUT_RULE,
+  {
+    selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="checkbox"]',
+    message: "普通复选框使用项目 Checkbox，保留键盘、禁用和 indeterminate 状态。",
+  },
+  {
+    selector: 'CallExpression[callee.object.name="window"][callee.property.name=/^(confirm|alert|prompt)$/]',
+    message: "确认使用 ConfirmProvider/useModals，反馈使用 feedback/toast；禁止浏览器原生确认框。",
+  },
+  {
+    selector: 'CallExpression[callee.name="alert"]',
+    message: "反馈使用 src/lib/feedback.ts 或 toast，禁止 window.alert。",
+  },
+  {
+    selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="radio"]',
+    message: "单选使用项目 RadioGroup，保留方向键、标签关联与禁用状态。",
+  },
+  {
+    selector:
+      'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value=/^(text|number|search|email|url|tel|password)$/]',
+    message: "文本框使用项目 Input，沿用统一的高度、边框与焦点样式。",
+  },
+];
+
+const SELECT_RULE = {
+  selector: 'JSXOpeningElement[name.name="select"]',
+  message: "选择器使用项目 Select / NativeSelect，不新增裸 <select>。",
+};
+
+const BUTTON_RULE = {
+  selector: 'JSXOpeningElement[name.name="button"]',
+  message: "开发环境与工具链页面使用 Button 或 WorkbenchListRow，不手写按钮结构。",
+};
+
 export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
@@ -31,7 +71,7 @@ export default tseslint.config(
       ],
       "jsx-a11y/no-autofocus": "warn",
       "react-refresh/only-export-components": "off",
-      "@typescript-eslint/no-explicit-any": "off",
+      "@typescript-eslint/no-explicit-any": "error",
       "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
     },
   },
@@ -61,11 +101,27 @@ export default tseslint.config(
           ],
         },
       ],
-      "no-restricted-syntax": [
+      "no-restricted-syntax": ["error", FILE_INPUT_RULE],
+    },
+  },
+  {
+    files: ["src/hooks/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
         "error",
         {
-          selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="file"]',
-          message: "文件导入统一使用 src/components/ui/file-dropzone.tsx，隐藏原生文件输入。",
+          paths: [
+            {
+              name: "@tauri-apps/api/core",
+              importNames: ["invoke"],
+              message: "Hooks 调用类型化领域 API；原始 IPC 在 lib 领域边界封装。",
+            },
+            {
+              name: "@/lib/command-error",
+              importNames: ["invokeCommand"],
+              message: "Hooks 调用类型化领域 API，不直接拼接 IPC 命令名。",
+            },
+          ],
         },
       ],
     },
@@ -103,71 +159,13 @@ export default tseslint.config(
           ],
         },
       ],
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="file"]',
-          message: "文件导入统一使用 src/components/ui/file-dropzone.tsx，隐藏原生文件输入。",
-        },
-        {
-          selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="checkbox"]',
-          message: "普通复选框使用项目 Checkbox，保留键盘、禁用和 indeterminate 状态。",
-        },
-        {
-          selector: 'CallExpression[callee.object.name="window"][callee.property.name=/^(confirm|alert|prompt)$/]',
-          message: "确认使用 ConfirmProvider/useModals，反馈使用 feedback/toast；禁止浏览器原生确认框。",
-        },
-        {
-          selector: 'CallExpression[callee.name="alert"]',
-          message: "反馈使用 src/lib/feedback.ts 或 toast，禁止 window.alert。",
-        },
-        {
-          selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="radio"]',
-          message: "单选使用项目 RadioGroup，保留方向键、标签关联与禁用状态。",
-        },
-        {
-          selector:
-            'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value=/^(text|number|search|email|url|tel|password)$/]',
-          message: "文本框使用项目 Input，沿用统一的高度、边框与焦点样式。",
-        },
-      ],
+      "no-restricted-syntax": ["error", ...UI_RESTRICTED_SYNTAX],
     },
   },
   {
     files: ["src/pages/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="file"]',
-          message: "文件导入统一使用 src/components/ui/file-dropzone.tsx，隐藏原生文件输入。",
-        },
-        {
-          selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="checkbox"]',
-          message: "普通复选框使用项目 Checkbox，保留键盘、禁用和 indeterminate 状态。",
-        },
-        {
-          selector: 'CallExpression[callee.object.name="window"][callee.property.name=/^(confirm|alert|prompt)$/]',
-          message: "确认使用 ConfirmProvider/useModals，反馈使用 feedback/toast；禁止浏览器原生确认框。",
-        },
-        {
-          selector: 'CallExpression[callee.name="alert"]',
-          message: "反馈使用 src/lib/feedback.ts 或 toast，禁止 window.alert。",
-        },
-        {
-          selector: 'JSXOpeningElement[name.name="select"]',
-          message: "选择器使用项目 Select / NativeSelect，不新增裸 <select>。",
-        },
-        {
-          selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="radio"]',
-          message: "单选使用项目 RadioGroup，保留方向键、标签关联与禁用状态。",
-        },
-        {
-          selector:
-            'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value=/^(text|number|search|email|url|tel|password)$/]',
-          message: "文本框使用项目 Input，沿用统一的高度、边框与焦点样式。",
-        },
-      ],
+      "no-restricted-syntax": ["error", ...UI_RESTRICTED_SYNTAX, SELECT_RULE],
     },
   },
   {
@@ -192,15 +190,15 @@ export default tseslint.config(
     },
   },
   {
-    files: ["src/components/development/**/*.{ts,tsx}", "src/pages/toolchains/**/*.{ts,tsx}"],
+    files: ["src/components/development/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: 'JSXOpeningElement[name.name="button"]',
-          message: "开发环境与工具链页面使用 Button 或 WorkbenchListRow，不手写按钮结构。",
-        },
-      ],
+      "no-restricted-syntax": ["error", ...UI_RESTRICTED_SYNTAX, BUTTON_RULE],
+    },
+  },
+  {
+    files: ["src/pages/toolchains/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": ["error", ...UI_RESTRICTED_SYNTAX, SELECT_RULE, BUTTON_RULE],
     },
   },
   {

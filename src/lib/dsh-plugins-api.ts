@@ -1,5 +1,4 @@
 import { Channel } from "@tauri-apps/api/core";
-import { invokeCommand as invoke } from "@/lib/command-error";
 import type {
   ApplyRequest,
   PluginInventory,
@@ -11,28 +10,33 @@ import type {
   RollbackCheckpoint,
   RuntimeProcess,
 } from "@/types/dsh-plugins";
+import {
+  commands as spectaCommands,
+  type PluginRunEvent as SpectaPluginRunEvent,
+} from "@/lib/generated/specta-bindings";
+import { wrapSpecta } from "@/lib/command-error";
 
 export function getDshPluginSettings(): Promise<PluginUpdateSettings> {
-  return invoke<PluginUpdateSettings>("dsh_plugins_settings");
+  return wrapSpecta(spectaCommands.dshPluginsSettings()) as Promise<PluginUpdateSettings>;
 }
 
 export function getDshPluginSettingsToken(): Promise<string> {
-  return invoke<string>("dsh_plugins_settings_token");
+  return wrapSpecta(spectaCommands.dshPluginsSettingsToken());
 }
 
 export function saveDshPluginSettings(
   settings: PluginUpdateSettings,
   confirmToken: string,
 ): Promise<PluginUpdateSettings> {
-  return invoke<PluginUpdateSettings>("dsh_plugins_save_settings", { settings, confirmToken });
+  return wrapSpecta(spectaCommands.dshPluginsSaveSettings(settings, confirmToken)) as Promise<PluginUpdateSettings>;
 }
 
 export function getDshPluginInventory(profile?: string): Promise<PluginInventory> {
-  return invoke<PluginInventory>("dsh_plugins_inventory", { profile: profile ?? null });
+  return wrapSpecta(spectaCommands.dshPluginsInventory(profile ?? null)) as Promise<PluginInventory>;
 }
 
 export function getDshPluginPlan(request: PlanRequest): Promise<PluginPlan> {
-  return invoke<PluginPlan>("dsh_plugins_plan", { request });
+  return wrapSpecta(spectaCommands.dshPluginsPlan(request));
 }
 
 export function getDshPluginVersions(
@@ -41,12 +45,7 @@ export function getDshPluginVersions(
   minReleaseAgeHours: number,
   profile?: string,
 ): Promise<PluginVersion[]> {
-  return invoke<PluginVersion[]>("dsh_plugins_versions", {
-    profile: profile ?? null,
-    name,
-    installed,
-    minReleaseAgeHours,
-  });
+  return wrapSpecta(spectaCommands.dshPluginsVersions(profile ?? null, name, installed, minReleaseAgeHours));
 }
 
 export interface PlanRequest {
@@ -61,28 +60,28 @@ export interface PlanRequest {
 }
 
 export function getDshPluginProcesses(profile?: string): Promise<RuntimeProcess[]> {
-  return invoke<RuntimeProcess[]>("dsh_plugins_processes", { profile: profile ?? null });
+  return wrapSpecta(spectaCommands.dshPluginsProcesses(profile ?? null));
 }
 
 export function getDshPluginApplyToken(profile: string, plugins: string[]): Promise<string> {
-  return invoke<string>("dsh_plugins_apply_token", { profile, plugins });
+  return wrapSpecta(spectaCommands.dshPluginsApplyToken(profile, plugins));
 }
 
 export async function applyDshPluginUpdates(
   request: ApplyRequest,
   onEvent: (event: PluginRunEvent) => void,
 ): Promise<PluginRun> {
-  const channel = new Channel<PluginRunEvent>();
-  channel.onmessage = onEvent;
-  return invoke<PluginRun>("dsh_plugins_apply", { request, onEvent: channel });
+  const channel = new Channel<SpectaPluginRunEvent>();
+  channel.onmessage = (event) => onEvent(event as PluginRunEvent);
+  return wrapSpecta(spectaCommands.dshPluginsApply(request, channel));
 }
 
 export function cancelDshPluginRun(): Promise<boolean> {
-  return invoke<boolean>("dsh_plugins_cancel");
+  return wrapSpecta(spectaCommands.dshPluginsCancel());
 }
 
 export function getDshPluginRollbackToken(profile: string, snapshot: string): Promise<string> {
-  return invoke<string>("dsh_plugins_rollback_token", { profile, snapshot });
+  return wrapSpecta(spectaCommands.dshPluginsRollbackToken(profile, snapshot));
 }
 
 export async function rollbackDshPlugins(
@@ -91,15 +90,15 @@ export async function rollbackDshPlugins(
   confirmToken: string,
   onEvent: (event: PluginRunEvent) => void,
 ): Promise<PluginRun> {
-  const channel = new Channel<PluginRunEvent>();
-  channel.onmessage = onEvent;
-  return invoke<PluginRun>("dsh_plugins_rollback", { profile, snapshot, confirmToken, onEvent: channel });
+  const channel = new Channel<SpectaPluginRunEvent>();
+  channel.onmessage = (event) => onEvent(event as PluginRunEvent);
+  return wrapSpecta(spectaCommands.dshPluginsRollback(profile, snapshot, confirmToken, channel));
 }
 
 export function listDshPluginSnapshots(profile?: string): Promise<RollbackCheckpoint[]> {
-  return invoke<RollbackCheckpoint[]>("dsh_plugins_snapshots", { profile: profile ?? null });
+  return wrapSpecta(spectaCommands.dshPluginsSnapshots(profile ?? null));
 }
 
 export function getDshHome(): Promise<string> {
-  return invoke<string>("dsh_plugins_home");
+  return wrapSpecta(spectaCommands.dshPluginsHome());
 }

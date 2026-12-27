@@ -47,7 +47,7 @@ import {
   type MaterialImageProgress,
   type MaterialImageSearchResult,
 } from "@/lib/material-images";
-import type { MaterialImageSearchRequest } from "@/lib/generated/ipc-types";
+import type { MaterialImageSearchRequest } from "@/lib/generated/specta-bindings";
 
 const panel = "min-w-0 rounded-lg border bg-card/70 p-4";
 const statusLabel: Record<string, string> = {

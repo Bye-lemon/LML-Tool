@@ -60,38 +60,45 @@ type CommandProps = UICommandProps & {
   shouldFilter?: boolean;
 };
 
-const Command = React.forwardRef<HTMLDivElement, CommandProps>(
-  ({ className, shouldFilter, filter, query, defaultQuery, onQueryChange, children, ...props }, ref) => {
-    const controlled = typeof children === "function" ? undefined : findControlledInput(children);
-    const inputOnValueChange = controlled?.onValueChange;
-    const handleQueryChange = React.useCallback(
-      (next: string, details: Parameters<NonNullable<UICommandProps["onQueryChange"]>>[1]) => {
-        onQueryChange?.(next, details);
-        inputOnValueChange?.(next);
-      },
-      [onQueryChange, inputOnValueChange],
-    );
-    const nextQuery = query ?? controlled?.value;
-    const nextDefaultQuery = defaultQuery ?? controlled?.defaultValue;
-    return (
-      <UICommand
-        ref={ref}
-        filter={shouldFilter === false ? false : filter}
-        {...(nextQuery === undefined ? {} : { query: nextQuery })}
-        {...(nextDefaultQuery === undefined ? {} : { defaultQuery: nextDefaultQuery })}
-        onQueryChange={handleQueryChange}
-        className={cn(
-          "bg-popover text-popover-foreground flex h-full min-h-0 w-full flex-col overflow-hidden rounded-md",
-          className,
-        )}
-        {...props}
-      >
-        {children}
-      </UICommand>
-    );
-  },
-);
-Command.displayName = "Command";
+function Command({
+  className,
+  shouldFilter,
+  filter,
+  query,
+  defaultQuery,
+  onQueryChange,
+  children,
+  ref,
+  ...props
+}: CommandProps) {
+  const controlled = typeof children === "function" ? undefined : findControlledInput(children);
+  const inputOnValueChange = controlled?.onValueChange;
+  const handleQueryChange = React.useCallback(
+    (next: string, details: Parameters<NonNullable<UICommandProps["onQueryChange"]>>[1]) => {
+      onQueryChange?.(next, details);
+      inputOnValueChange?.(next);
+    },
+    [onQueryChange, inputOnValueChange],
+  );
+  const nextQuery = query ?? controlled?.value;
+  const nextDefaultQuery = defaultQuery ?? controlled?.defaultValue;
+  return (
+    <UICommand
+      ref={ref}
+      filter={shouldFilter === false ? false : filter}
+      {...(nextQuery === undefined ? {} : { query: nextQuery })}
+      {...(nextDefaultQuery === undefined ? {} : { defaultQuery: nextDefaultQuery })}
+      onQueryChange={handleQueryChange}
+      className={cn(
+        "bg-popover text-popover-foreground flex h-full min-h-0 w-full flex-col overflow-hidden rounded-md",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </UICommand>
+  );
+}
 
 type CommandDialogProps = React.ComponentProps<typeof Dialog>;
 
@@ -107,8 +114,15 @@ const CommandDialog = ({ children, ...props }: CommandDialogProps) => (
 );
 CommandDialog.displayName = "CommandDialog";
 
-const CommandInput = React.forwardRef<HTMLInputElement, CommandInputProps>(
-  ({ className, value: _value, defaultValue: _defaultValue, onValueChange: _onValueChange, ...props }, ref) => (
+function CommandInput({
+  className,
+  value: _value,
+  defaultValue: _defaultValue,
+  onValueChange: _onValueChange,
+  ref,
+  ...props
+}: CommandInputProps) {
+  return (
     <div className="flex items-center border-b px-3" data-command-input-wrapper="">
       <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
       <UICommandInput
@@ -121,27 +135,22 @@ const CommandInput = React.forwardRef<HTMLInputElement, CommandInputProps>(
         {...props}
       />
     </div>
-  ),
-);
-CommandInput.displayName = "CommandInput";
+  );
+}
 
-const CommandList = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof UICommandList>>(
-  ({ className, ...props }, ref) => (
+function CommandList({ className, ref, ...props }: React.ComponentProps<typeof UICommandList>) {
+  return (
     <UICommandList
       ref={ref}
       className={cn("max-h-[min(60vh,420px)] overflow-x-hidden overflow-y-auto", className)}
       {...props}
     />
-  ),
-);
-CommandList.displayName = "CommandList";
+  );
+}
 
-const CommandEmpty = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof UICommandEmpty>>(
-  ({ className, ...props }, ref) => (
-    <UICommandEmpty ref={ref} className={cn("py-6 text-center text-sm", className)} {...props} />
-  ),
-);
-CommandEmpty.displayName = "CommandEmpty";
+function CommandEmpty({ className, ref, ...props }: React.ComponentProps<typeof UICommandEmpty>) {
+  return <UICommandEmpty ref={ref} className={cn("py-6 text-center text-sm", className)} {...props} />;
+}
 
 type CommandGroupProps = Omit<React.ComponentProps<typeof UICommandGroup>, "children"> & {
   children?: React.ReactNode;
@@ -149,8 +158,8 @@ type CommandGroupProps = Omit<React.ComponentProps<typeof UICommandGroup>, "chil
   heading?: React.ReactNode;
 };
 
-const CommandGroup = React.forwardRef<HTMLDivElement, CommandGroupProps>(
-  ({ className, heading, children, ...props }, ref) => (
+function CommandGroup({ className, heading, children, ref, ...props }: CommandGroupProps) {
+  return (
     <UICommandGroup
       ref={ref}
       className={cn(
@@ -166,19 +175,15 @@ const CommandGroup = React.forwardRef<HTMLDivElement, CommandGroupProps>(
       ) : null}
       {children}
     </UICommandGroup>
-  ),
-);
-CommandGroup.displayName = "CommandGroup";
+  );
+}
 
-const CommandSeparator = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof UICommandSeparator>>(
-  ({ className, ...props }, ref) => (
-    <UICommandSeparator ref={ref} className={cn("bg-border -mx-1 h-px", className)} {...props} />
-  ),
-);
-CommandSeparator.displayName = "CommandSeparator";
+function CommandSeparator({ className, ref, ...props }: React.ComponentProps<typeof UICommandSeparator>) {
+  return <UICommandSeparator ref={ref} className={cn("bg-border -mx-1 h-px", className)} {...props} />;
+}
 
-const CommandItem = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof UICommandItem>>(
-  ({ className, value, label, ...props }, ref) => (
+function CommandItem({ className, value, label, ref, ...props }: React.ComponentProps<typeof UICommandItem>) {
+  return (
     <UICommandItem
       ref={ref}
       value={value}
@@ -189,9 +194,8 @@ const CommandItem = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof
       )}
       {...props}
     />
-  ),
-);
-CommandItem.displayName = "CommandItem";
+  );
+}
 
 const CommandShortcut = ({ className, ...props }: React.ComponentProps<typeof UICommandShortcut>) => (
   <UICommandShortcut className={cn("text-muted-foreground ml-auto text-xs tracking-widest", className)} {...props} />

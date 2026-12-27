@@ -60,7 +60,7 @@ tauri-plugin-updater = { version = "2.11", default-features = false, features = 
 clap = { version = "4", features = ["derive", "env"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-zstd = { version = "0.14", default-features = false }
+thiserror = "2"
 tokei = { version = "15", default-features = false }
 ignore = "0.4"
 rayon = "1"
@@ -72,7 +72,6 @@ dirs = "7"
 base64 = "0.23"
 tokio = { version = "1", features = ["sync", "rt-multi-thread", "net", "io-util", "macros", "time"] }
 getrandom = "0.4"
-httparse = "1"
 # 关闭 default-https-client 自建 client；加密后端与 reqwest 统一为 aws-lc-rs。
 aws-sdk-ec2 = { version = "1.4", default-features = false, features = ["behavior-version-latest", "rt-tokio"] }
 aws-credential-types = "1.2"
@@ -95,7 +94,6 @@ tar = "0.4"
 resvg = { version = "0.51", default-features = false }
 # resvg 不再透出 usvg 的 writer 特性；写回 SVG 需要直接开在 usvg 上。
 usvg = { version = "0.51", default-features = false, features = ["writer"] }
-auto-launch = "0.6"
 argon2 = "0.6"
 aes-gcm = "0.11"
 rand = "0.10"
@@ -103,6 +101,10 @@ zeroize = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 semver = "1.0.28"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "json", "query"] }
+tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
+specta = { version = "=2.0.0-rc.29", features = ["derive", "serde_json1"] }
+specta-typescript = "=0.0.16"
 
 [target.'cfg(windows)'.dependencies]
 cpal = "0.18"
@@ -162,3 +164,6 @@ keyring = { version = "4", features = ["v1"] }
 [[bin]]
 name = "lml-tool"
 path = "src/bin/lml-tool.rs"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

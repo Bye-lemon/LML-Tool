@@ -1,4 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta } from "@/lib/command-error";
 export interface PortObservation {
   protocol: "TCP" | "UDP";
   address: string;
@@ -12,6 +13,6 @@ export interface PortMonitorSnapshot {
   captured_at: string;
   listeners: PortObservation[];
 }
-export function capturePortMonitorSnapshot() {
-  return invoke<PortMonitorSnapshot>("capture_port_monitor_snapshot");
+export function capturePortMonitorSnapshot(): Promise<PortMonitorSnapshot> {
+  return wrapSpecta(spectaCommands.capturePortMonitorSnapshot());
 }

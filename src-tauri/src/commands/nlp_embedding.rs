@@ -18,7 +18,7 @@ pub(super) static TEST_EPOCH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const
 pub(super) use super::nlp_cache::EMBEDDING_FILES as FILES;
 const MAX_BYTES: usize = 160 * 1024 * 1024;
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, specta::Type)]
 pub struct EmbeddingDownload {
     pub job: u64,
     pub file: String,
@@ -125,18 +125,11 @@ pub async fn nlp_embedding_file(
     source: String,
     file: String,
     offline: bool,
-    webview: tauri::Webview,
-    on_progress: Option<tauri::ipc::JavaScriptChannelId>,
-) -> Result<tauri::ipc::Response, String> {
-    embedding_file_impl(
-        job,
-        model,
-        source,
-        file,
-        offline,
-        on_progress.map(|id| id.channel_on(webview)),
-    )
-    .await
+    on_progress: tauri::ipc::Channel<EmbeddingDownload>,
+) -> Result<tauri::ipc::Response, crate::error::AppError> {
+    embedding_file_impl(job, model, source, file, offline, Some(on_progress))
+        .await
+        .map_err(crate::error::AppError::Network)
 }
 
 pub(super) async fn embedding_file_impl(
@@ -300,16 +293,12 @@ async fn embedding_file_body(
     if file.ends_with(".json") {
         serde_json::from_slice::<serde_json::Value>(&data).map_err(|_| "模型配置不是有效 JSON")?;
     }
-    fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-    let temp = path.with_extension(format!("part-{job}"));
-    regular(&temp)?;
-    fs::write(&temp, &data).map_err(|e| e.to_string())?;
-    fs::rename(&temp, &path).map_err(|e| e.to_string())?;
-    fs::write(
-        checksum,
-        format!("{:x}", crate::hash::hexd(Sha256::digest(&data))),
-    )
-    .map_err(|e| e.to_string())?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    crate::atomic_file::write(&path, &data)?;
+    let digest = format!("{:x}", crate::hash::hexd(Sha256::digest(&data)));
+    crate::atomic_file::write(&checksum, digest.as_bytes())?;
     Ok(crate::progress_channel::BinaryResponse::new(data))
 }
 

@@ -24,6 +24,7 @@ fn to_wide(s: &str) -> Vec<u16> {
 }
 
 fn create_link(exe: &Path, title: &str, args: &str) -> windows::core::Result<IShellLinkW> {
+    // SAFETY: Creates and configures a COM `IShellLinkW` instance on the initialized STA thread; wide buffers stay alive per call.
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         let path_wide = to_wide(&exe.to_string_lossy());
@@ -63,6 +64,7 @@ pub fn refresh_jump_list(extra: &[(&str, &str)]) -> Result<(), String> {
     }
     entries.truncate(10);
 
+    // SAFETY: Initializes COM STA for this call scope; `ComApartment` balances it with `CoUninitialize` on drop.
     unsafe {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED)
             .ok()
@@ -70,6 +72,7 @@ pub fn refresh_jump_list(extra: &[(&str, &str)]) -> Result<(), String> {
         struct ComApartment;
         impl Drop for ComApartment {
             fn drop(&mut self) {
+                // SAFETY: Balances the successful `CoInitializeEx` call above on the same thread.
                 unsafe {
                     CoUninitialize();
                 }

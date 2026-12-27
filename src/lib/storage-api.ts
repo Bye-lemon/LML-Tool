@@ -1,8 +1,9 @@
-import { invokeCommand } from "./command-error";
 import { isTauriRuntime } from "./tools-constants";
-async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta } from "@/lib/command-error";
+function spectaCall<T>(run: () => Promise<T>): Promise<T> {
   if (!isTauriRuntime()) throw new Error("请在 Windows 桌面应用中分析和管理本机存储。");
-  return invokeCommand<T>(command, args);
+  return wrapSpecta(run());
 }
 
 export interface StorageGroup {
@@ -62,16 +63,16 @@ export interface GalleryOptimizationPlan {
   unused_page_bytes: number;
   revision: string;
 }
-export const getStorageReport = () => invoke<StorageReport>("storage_report");
+export const getStorageReport = () => spectaCall(() => spectaCommands.storageReport());
 export const previewStorageMigration = (destination: string) =>
-  invoke<StorageMigrationPlan>("preview_storage_migration", { destination });
+  spectaCall(() => spectaCommands.previewStorageMigration(destination));
 export const scheduleStorageMigration = (expected: StorageMigrationPlan) =>
-  invoke<StorageMigrationState>("schedule_storage_migration", { expected });
-export const cancelStorageMigration = () => invoke<void>("cancel_storage_migration");
-export const previewStorageBackupCleanup = () => invoke<StorageCleanupPlan>("preview_storage_backup_cleanup");
+  spectaCall(() => spectaCommands.scheduleStorageMigration(expected));
+export const cancelStorageMigration = () => spectaCall(() => spectaCommands.cancelStorageMigration());
+export const previewStorageBackupCleanup = () => spectaCall(() => spectaCommands.previewStorageBackupCleanup());
 export const cleanupStorageBackup = (expected: StorageCleanupPlan) =>
-  invoke<number>("cleanup_storage_backup", { expected });
+  spectaCall(() => spectaCommands.cleanupStorageBackup(expected));
 export const previewImageGenStorageOptimization = () =>
-  invoke<GalleryOptimizationPlan>("preview_image_gen_storage_optimization");
+  spectaCall(() => spectaCommands.previewImageGenStorageOptimization());
 export const optimizeImageGenStorage = (expected: GalleryOptimizationPlan) =>
-  invoke<number>("optimize_image_gen_storage", { expected });
+  spectaCall(() => spectaCommands.optimizeImageGenStorage(expected));

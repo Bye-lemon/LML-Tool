@@ -11,7 +11,7 @@ pub struct AwsCredsDto {
     pub session_token: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, specta::Type)]
 pub struct MachineDto {
     pub key: String,
     pub id: String,

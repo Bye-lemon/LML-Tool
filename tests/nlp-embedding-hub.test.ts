@@ -51,7 +51,7 @@ it("reports only the active job and preserves the repository inspection result",
   ).resolves.toMatchObject({ revision: request.revision });
   expect(progress).toHaveBeenCalledOnce();
   expect(progress).toHaveBeenCalledWith(expect.stringContaining("config.json"));
-  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_cancel", { job: 17 });
+  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_cancel", { job: 17 }, undefined);
   expect(mocks.release).toHaveBeenCalledOnce();
 });
 it("validates native downloaded bytes offline before returning a usable model", async () => {
@@ -65,6 +65,7 @@ it("validates native downloaded bytes offline before returning a usable model", 
   expect(mocks.invoke).toHaveBeenCalledWith(
     "nlp_embedding_hub_download",
     expect.objectContaining({ job: 17, request }),
+    undefined,
   );
   expect(mocks.validate).toHaveBeenCalledWith(cache, signal, progress);
   expect(mocks.refresh).toHaveBeenCalled();
@@ -96,6 +97,6 @@ it("cancels a job allocated after the user has already aborted without making ne
   resolve(17);
   await rejected;
   expect(mocks.invoke).not.toHaveBeenCalledWith("nlp_embedding_hub_inspect", expect.anything());
-  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_cancel", { job: 17 });
+  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_cancel", { job: 17 }, undefined);
   expect(mocks.release).toHaveBeenCalledOnce();
 });

@@ -82,7 +82,7 @@ pub const SECTIONS: &[BackupSectionDef] = &[
     BackupSectionDef {
         id: "voice_input",
         label: "智能输入",
-        root_keys: &["voice_input"],
+        root_keys: &["voice_input", "voice_service"],
     },
     BackupSectionDef {
         id: "port_forward",

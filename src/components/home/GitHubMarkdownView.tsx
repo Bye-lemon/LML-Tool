@@ -1,3 +1,4 @@
+import DOMPurify from "dompurify";
 import { useEffect, useRef } from "react";
 import type { RenderedGitHubMarkdown } from "@/lib/github-markdown";
 import { cn } from "@/lib/utils";
@@ -96,7 +97,7 @@ export function GitHubMarkdownView({ rendered, className, onOpenUrl, onSelectRea
             if (cancelled) return;
             const diagramHost = document.createElement("div");
             diagramHost.className = "pele";
-            diagramHost.innerHTML = svg;
+            diagramHost.innerHTML = DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true } });
             container.replaceChildren(diagramHost);
           } catch {
             // Keep the raw fenced source block when pele cannot parse a diagram type.

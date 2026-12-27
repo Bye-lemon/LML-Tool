@@ -14,13 +14,13 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "mode", content = "request", rename_all = "lowercase")]
 pub enum Request {
     Generate(ImageGenRequest),
     Edit(ImageEditRequest),
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 pub struct Task {
     pub id: String,
     pub request: Request,
@@ -32,7 +32,7 @@ pub struct Task {
     pub results: Vec<ResultFile>,
     pub retry_of: Option<String>,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 pub struct ResultFile {
     pub path: String,
     pub output_format: String,
@@ -91,15 +91,7 @@ fn valid_id(id: &str) -> Result<(), String> {
 }
 fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let bytes = serde_json::to_vec(value).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("pending");
-    {
-        use std::io::Write;
-        let mut file = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
-        file.write_all(&bytes)
-            .and_then(|_| file.sync_all())
-            .map_err(|e| e.to_string())?;
-    }
-    std::fs::rename(tmp, path).map_err(|e| e.to_string())
+    crate::atomic_file::write(path, &bytes)
 }
 impl Queue {
     fn load(directory: PathBuf) -> Result<Self, String> {
@@ -598,7 +590,12 @@ fn list_tasks() -> Result<Vec<Task>, String> {
     })
 }
 #[tauri::command]
-pub async fn list_image_gen_tasks() -> Result<Vec<Task>, String> {
+pub async fn list_image_gen_tasks() -> Result<Vec<Task>, crate::error::AppError> {
+    list_image_gen_tasks_cmd_inner()
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn list_image_gen_tasks_cmd_inner() -> Result<Vec<Task>, String> {
     crate::blocking::run(list_tasks).await?
 }
 
@@ -689,15 +686,36 @@ pub async fn enqueue_image_gen_task(
     id: String,
     request: Request,
     retry_of: Option<String>,
+) -> Result<Task, crate::error::AppError> {
+    enqueue_image_gen_task_cmd_inner(id, request, retry_of)
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn enqueue_image_gen_task_cmd_inner(
+    id: String,
+    request: Request,
+    retry_of: Option<String>,
 ) -> Result<Task, String> {
     crate::blocking::run(move || enqueue_task(id, request, retry_of)).await?
 }
 #[tauri::command]
-pub async fn cancel_image_gen_task(id: String) -> Result<(), String> {
+pub async fn cancel_image_gen_task(id: String) -> Result<(), crate::error::AppError> {
+    cancel_image_gen_task_cmd_inner(id)
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn cancel_image_gen_task_cmd_inner(id: String) -> Result<(), String> {
     crate::blocking::run(move || cancel_activity(&id)).await?
 }
 #[tauri::command]
-pub async fn read_image_gen_task_results(id: String) -> Result<Vec<GeneratedImage>, String> {
+pub async fn read_image_gen_task_results(
+    id: String,
+) -> Result<Vec<GeneratedImage>, crate::error::AppError> {
+    read_image_gen_task_results_cmd_inner(id)
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn read_image_gen_task_results_cmd_inner(id: String) -> Result<Vec<GeneratedImage>, String> {
     crate::blocking::run(move || {
         let snapshot = with_queue(|q| {
             let task = q

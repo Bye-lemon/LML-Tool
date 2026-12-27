@@ -11,7 +11,7 @@ pub(super) const LOCAL_MAX_BYTES: u64 = 512 * 1024 * 1024;
 fn encoding_protocol() -> serde_json::Value {
     serde_json::json!({"version":1,"transformers":"4.3.0","onnxruntime":"1.31.0-dev.20260914-8d85527a0","dtype":"q8","normalized":true,"batchSize":1,"truncationSide":"right","device":"wasm","numThreads":1})
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelSpec {
     pub id: String,
@@ -30,7 +30,7 @@ pub struct ModelSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hub: Option<HubOrigin>,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HubOrigin {
     pub repository: String,
@@ -390,6 +390,13 @@ pub(super) fn register_package(
 #[tauri::command]
 pub async fn nlp_embedding_import(
     app: tauri::AppHandle,
+) -> Result<Option<super::nlp_embedding_cache::ModelCache>, crate::error::AppError> {
+    nlp_embedding_import_cmd_inner(app)
+        .await
+        .map_err(crate::error::AppError::InvalidInput)
+}
+async fn nlp_embedding_import_cmd_inner(
+    app: tauri::AppHandle,
 ) -> Result<Option<super::nlp_embedding_cache::ModelCache>, String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
@@ -406,6 +413,15 @@ pub async fn nlp_embedding_import(
 }
 #[tauri::command]
 pub async fn nlp_embedding_validate(
+    model: String,
+    fingerprint: String,
+    error: Option<String>,
+) -> Result<super::nlp_embedding_cache::ModelCache, crate::error::AppError> {
+    nlp_embedding_validate_cmd_inner(model, fingerprint, error)
+        .await
+        .map_err(crate::error::AppError::InvalidInput)
+}
+async fn nlp_embedding_validate_cmd_inner(
     model: String,
     fingerprint: String,
     error: Option<String>,

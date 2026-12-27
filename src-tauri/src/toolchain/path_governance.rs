@@ -150,6 +150,7 @@ pub fn reveal_path_in_explorer(raw: &str) -> Result<(), String> {
         },
     };
     let folder: Vec<u16> = expanded.encode_utf16().chain(Some(0)).collect();
+    // SAFETY: `CoInitializeEx` initializes COM for the current thread with no pointer parameters.
     unsafe {
         let initialized = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         if initialized.is_err() && initialized != RPC_E_CHANGED_MODE {

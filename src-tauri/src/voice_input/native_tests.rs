@@ -20,77 +20,81 @@ use windows::{
 #[ignore = "requires an unlocked Windows desktop; creates a dedicated test window"]
 fn native_focus_password_and_unicode() {
     const EM_SETSEL: u32 = 0x00B1;
+    // SAFETY: Queries the current foreground window handle without mutating state.
     let previous = unsafe { GetForegroundWindow() };
     let stop = Arc::new(AtomicBool::new(false));
     let worker_stop = stop.clone();
     let (ready_tx, ready_rx) = mpsc::channel();
     let (focus_tx, focus_rx) = mpsc::channel::<usize>();
-    let worker = std::thread::spawn(move || unsafe {
-        let window = CreateWindowExW(
-            Default::default(),
-            w!("STATIC"),
-            w!("lml-tool 语音输入验收"),
-            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-            100,
-            100,
-            500,
-            260,
-            None,
-            None,
-            None,
-            None,
-        )
-        .unwrap();
-        let edit = CreateWindowExW(
-            Default::default(),
-            w!("EDIT"),
-            w!(""),
-            WS_CHILD
-                | WS_VISIBLE
-                | WS_BORDER
-                | WINDOW_STYLE((ES_MULTILINE | ES_AUTOVSCROLL) as u32),
-            20,
-            20,
-            400,
-            70,
-            Some(window),
-            None,
-            None,
-            None,
-        )
-        .unwrap();
-        let secret = CreateWindowExW(
-            Default::default(),
-            w!("EDIT"),
-            w!(""),
-            WS_CHILD | WS_VISIBLE | WS_BORDER | WINDOW_STYLE(ES_PASSWORD as u32),
-            20,
-            110,
-            400,
-            50,
-            Some(window),
-            None,
-            None,
-            None,
-        )
-        .unwrap();
-        let _ = SetForegroundWindow(window);
-        let _ = SetFocus(Some(edit));
-        ready_tx
-            .send((window.0 as usize, edit.0 as usize, secret.0 as usize))
+    let worker = std::thread::spawn(move || {
+        // SAFETY: Creates and pumps a test-owned Win32 window and child controls on this dedicated worker thread, destroying them before exit.
+        unsafe {
+            let window = CreateWindowExW(
+                Default::default(),
+                w!("STATIC"),
+                w!("lml-tool 语音输入验收"),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                100,
+                100,
+                500,
+                260,
+                None,
+                None,
+                None,
+                None,
+            )
             .unwrap();
-        while !worker_stop.load(Ordering::Acquire) {
-            while let Ok(handle) = focus_rx.try_recv() {
-                let _ = SetFocus(Some(HWND(handle as *mut _)));
+            let edit = CreateWindowExW(
+                Default::default(),
+                w!("EDIT"),
+                w!(""),
+                WS_CHILD
+                    | WS_VISIBLE
+                    | WS_BORDER
+                    | WINDOW_STYLE((ES_MULTILINE | ES_AUTOVSCROLL) as u32),
+                20,
+                20,
+                400,
+                70,
+                Some(window),
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let secret = CreateWindowExW(
+                Default::default(),
+                w!("EDIT"),
+                w!(""),
+                WS_CHILD | WS_VISIBLE | WS_BORDER | WINDOW_STYLE(ES_PASSWORD as u32),
+                20,
+                110,
+                400,
+                50,
+                Some(window),
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let _ = SetForegroundWindow(window);
+            let _ = SetFocus(Some(edit));
+            ready_tx
+                .send((window.0 as usize, edit.0 as usize, secret.0 as usize))
+                .unwrap();
+            while !worker_stop.load(Ordering::Acquire) {
+                while let Ok(handle) = focus_rx.try_recv() {
+                    let _ = SetFocus(Some(HWND(handle as *mut _)));
+                }
+                let mut message = MSG::default();
+                while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                    let _ = TranslateMessage(&message);
+                    DispatchMessageW(&message);
+                }
+                std::thread::sleep(Duration::from_millis(5));
             }
-            let mut message = MSG::default();
-            while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
-                let _ = TranslateMessage(&message);
-                DispatchMessageW(&message);
-            }
-            std::thread::sleep(Duration::from_millis(5));
+            let _ = DestroyWindow(window);
         }
-        let _ = DestroyWindow(window);
     });
     struct Cleanup {
         stop: Arc<AtomicBool>,
@@ -103,6 +107,7 @@ fn native_focus_password_and_unicode() {
             if let Some(worker) = self.worker.take() {
                 let _ = worker.join();
             }
+            // SAFETY: Restores the previously foreground window handle captured at test start.
             unsafe {
                 let _ = SetForegroundWindow(self.previous);
             }
@@ -114,6 +119,7 @@ fn native_focus_password_and_unicode() {
         previous,
     };
     let (window, edit, secret) = ready_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    // SAFETY: Initializes COM MTA on the test thread; paired with `CoUninitialize` before returning.
     unsafe {
         CoInitializeEx(None, COINIT_MULTITHREADED).ok().unwrap();
     }
@@ -127,6 +133,7 @@ fn native_focus_password_and_unicode() {
         delivery::type_text(&reader, &target, "语音输入 Native 123", &cancelled).unwrap();
         std::thread::sleep(Duration::from_millis(100));
         let mut buffer = [0u16; 256];
+        // SAFETY: Reads text from the live test-owned EDIT control into a valid stack buffer.
         let length = unsafe { GetWindowTextW(HWND(edit as *mut _), &mut buffer) };
         assert_eq!(
             String::from_utf16_lossy(&buffer[..length as usize]),
@@ -137,6 +144,7 @@ fn native_focus_password_and_unicode() {
             delivery::type_text(&reader, &target, "语音输入 Native 123", &cancelled).unwrap();
             expected.push_str("语音输入 Native 123");
             std::thread::sleep(Duration::from_millis(50));
+            // SAFETY: Reads text from the live test-owned EDIT control into a valid stack buffer.
             let length = unsafe { GetWindowTextW(HWND(edit as *mut _), &mut buffer) };
             assert_eq!(
                 String::from_utf16_lossy(&buffer[..length as usize]),
@@ -146,6 +154,7 @@ fn native_focus_password_and_unicode() {
         cancelled.store(true, Ordering::Release);
         assert!(delivery::type_text(&reader, &target, "迟到结果", &cancelled).is_err());
         let clipboard_sequence =
+            // SAFETY: Reads the global clipboard sequence counter without modifying clipboard state.
             unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() };
         assert!(super::clipboard::paste(
             &reader,
@@ -155,6 +164,7 @@ fn native_focus_password_and_unicode() {
             &cancelled
         )
         .is_err());
+        // SAFETY: Reads the global clipboard sequence counter without modifying clipboard state.
         assert_eq!(clipboard_sequence, unsafe {
             windows::Win32::System::DataExchange::GetClipboardSequenceNumber()
         });
@@ -170,6 +180,7 @@ fn native_focus_password_and_unicode() {
             "dedicated EDIT must support position protection"
         );
         delivery::validate_target(&reader, &target).unwrap();
+        // SAFETY: Sends `EM_SETSEL` to the live test-owned EDIT control.
         unsafe {
             SendMessageW(
                 HWND(edit as *mut _),
@@ -183,10 +194,12 @@ fn native_focus_password_and_unicode() {
             "same-control caret movement must block"
         );
         assert!(delivery::type_text(&reader, &target, "错位结果", &cancelled).is_err());
+        // SAFETY: Reads the global clipboard sequence counter without modifying clipboard state.
         assert_eq!(clipboard_sequence, unsafe {
             windows::Win32::System::DataExchange::GetClipboardSequenceNumber()
         });
         assert!(reader.capture_position(&target).unwrap());
+        // SAFETY: Sends `EM_SETSEL` to the live test-owned EDIT control.
         unsafe {
             SendMessageW(
                 HWND(edit as *mut _),
@@ -199,6 +212,7 @@ fn native_focus_password_and_unicode() {
             reader.validate_position(&target).is_err(),
             "same-control selection movement must block"
         );
+        // SAFETY: Sends `EM_SETSEL` to the live test-owned EDIT control.
         unsafe {
             SendMessageW(
                 HWND(edit as *mut _),
@@ -208,6 +222,7 @@ fn native_focus_password_and_unicode() {
             );
         }
         assert!(reader.capture_position(&target).unwrap());
+        // SAFETY: Updates text on the live test-owned EDIT control using a static wide string.
         unsafe {
             SetWindowTextW(HWND(edit as *mut _), w!("本地文字已经变化")).unwrap();
         }
@@ -223,6 +238,7 @@ fn native_focus_password_and_unicode() {
             &cancelled
         )
         .is_err());
+        // SAFETY: Reads the global clipboard sequence counter without modifying clipboard state.
         assert_eq!(clipboard_sequence, unsafe {
             windows::Win32::System::DataExchange::GetClipboardSequenceNumber()
         });
@@ -254,6 +270,7 @@ fn native_focus_password_and_unicode() {
         )
         .unwrap();
     });
+    // SAFETY: Matches the successful `CoInitializeEx` call on this thread above.
     unsafe {
         CoUninitialize();
     }

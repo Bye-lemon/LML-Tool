@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { Channel } from "@tauri-apps/api/core";
-import { invokeCommand } from "@/lib/command-error";
+import { subscribeNativeWatch, unsubscribeNativeWatch } from "@/lib/native-watch-api";
 import { isTauriRuntime } from "@/lib/tools";
-import type { NativeChange } from "@/lib/generated/ipc-types";
+import type { NativeChange } from "@/lib/generated/specta-bindings";
 
 export type NativeWatchScope = "system" | "trace" | "image-history";
 
@@ -57,9 +57,9 @@ export function useNativeWatch(
         unavailable(event.message ?? "Windows 变更通知不可用");
       }
     };
-    void invokeCommand<number>("native_watch_subscribe", { scope, onChange: channel })
+    void subscribeNativeWatch(scope, channel)
       .then((id) => {
-        if (disposed) void invokeCommand("native_watch_unsubscribe", { subscription: id }).catch(() => {});
+        if (disposed) void unsubscribeNativeWatch(id).catch(() => {});
         else subscription = id;
       })
       .catch((error: unknown) => {
@@ -68,7 +68,7 @@ export function useNativeWatch(
     return () => {
       disposed = true;
       clearTimeout(retryTimer);
-      if (subscription !== undefined) void invokeCommand("native_watch_unsubscribe", { subscription }).catch(() => {});
+      if (subscription !== undefined) void unsubscribeNativeWatch(subscription).catch(() => {});
     };
   }, [scope, enabled, visible, retry, sourceKey]);
   return { ...status, visible };

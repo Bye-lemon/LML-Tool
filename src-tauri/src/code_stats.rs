@@ -28,7 +28,7 @@ pub struct ScanControl {
     current_file: Mutex<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanProgress {
     pub visited_files: usize,
@@ -65,7 +65,7 @@ impl ScanControl {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanOptions {
     pub path: String,
@@ -74,7 +74,7 @@ pub struct ScanOptions {
     pub respect_ignore: bool,
 }
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, Serialize, specta::Type)]
 pub struct Counts {
     pub code: usize,
     pub comments: usize,
@@ -91,7 +91,7 @@ impl Counts {
     }
 }
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, Serialize, specta::Type)]
 pub struct LanguageStats {
     pub language: String,
     pub files: usize,
@@ -99,7 +99,7 @@ pub struct LanguageStats {
     pub counts: Counts,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct FileStats {
     pub path: String,
     pub language: String,
@@ -107,14 +107,14 @@ pub struct FileStats {
     pub counts: Counts,
 }
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, Serialize, specta::Type)]
 pub struct Totals {
     pub files: usize,
     #[serde(flatten)]
     pub counts: Counts,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanReport {
     pub root: String,

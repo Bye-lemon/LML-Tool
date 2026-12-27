@@ -19,7 +19,7 @@ type DialogBehavior = {
   onEscapeKeyDown?: (event: Event) => void;
 };
 
-const DialogBehaviorContext = React.createContext<React.MutableRefObject<DialogBehavior> | null>(null);
+const DialogBehaviorContext = React.createContext<React.RefObject<DialogBehavior> | null>(null);
 
 type UIDialogProps = React.ComponentProps<typeof UIDialog>;
 type UIDialogBackdropProps = React.ComponentProps<typeof UIDialogBackdrop>;
@@ -63,13 +63,8 @@ function Dialog({ busy = false, open, defaultOpen = false, onOpenChange, ...prop
                     ? behavior.current.onEscapeKeyDown
                     : undefined;
               if (handler) {
-                const event = {
-                  defaultPrevented: false,
-                  preventDefault() {
-                    event.defaultPrevented = true;
-                  },
-                };
-                handler(event as unknown as Event);
+                const event = new Event("cancel", { cancelable: true });
+                handler(event);
                 if (event.defaultPrevented) {
                   details.cancel();
                   return;
@@ -85,132 +80,118 @@ function Dialog({ busy = false, open, defaultOpen = false, onOpenChange, ...prop
   );
 }
 
-const DialogTrigger = React.forwardRef<HTMLButtonElement, UIDialogTriggerProps & { asChild?: boolean }>(
-  ({ asChild = false, children, ...props }, ref) => {
-    if (asChild && React.isValidElement(children)) {
-      return <UIDialogTrigger {...props} ref={ref} render={children} />;
-    }
-    return (
-      <UIDialogTrigger {...props} ref={ref}>
-        {children}
-      </UIDialogTrigger>
-    );
-  },
-);
-DialogTrigger.displayName = "DialogTrigger";
+function DialogTrigger({ asChild = false, children, ref, ...props }: UIDialogTriggerProps & { asChild?: boolean }) {
+  if (asChild && React.isValidElement(children)) {
+    return <UIDialogTrigger {...props} ref={ref} render={children} />;
+  }
+  return (
+    <UIDialogTrigger {...props} ref={ref}>
+      {children}
+    </UIDialogTrigger>
+  );
+}
 
 function DialogPortal({ children }: { children?: React.ReactNode }) {
   return <>{children}</>;
 }
 
-const DialogOverlay = React.forwardRef<HTMLDivElement, UIDialogBackdropProps>(({ className, ...props }, ref) => (
-  <UIDialogBackdrop
-    ref={ref}
-    className={cn(
-      "windows-overlay duration-ui fixed inset-0 z-50 bg-[var(--overlay)] transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0",
-      className,
-    )}
-    {...props}
-  />
-));
-DialogOverlay.displayName = "DialogOverlay";
+function DialogOverlay({ className, ref, ...props }: UIDialogBackdropProps) {
+  return (
+    <UIDialogBackdrop
+      ref={ref}
+      className={cn(
+        "windows-overlay duration-ui fixed inset-0 z-50 bg-[var(--overlay)] transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
 
-const DialogClose = React.forwardRef<HTMLButtonElement, UIDialogCloseProps & { asChild?: boolean }>(
-  ({ asChild = false, disabled, children, ...props }, ref) => {
-    const busy = React.useContext(DialogBusyContext);
-    if (asChild && React.isValidElement(children)) {
-      return <UIDialogClose ref={ref} {...props} disabled={disabled || busy} render={children} />;
-    }
-    return (
-      <UIDialogClose ref={ref} {...props} disabled={disabled || busy}>
+function DialogClose({
+  asChild = false,
+  disabled,
+  children,
+  ref,
+  ...props
+}: UIDialogCloseProps & { asChild?: boolean }) {
+  const busy = React.useContext(DialogBusyContext);
+  if (asChild && React.isValidElement(children)) {
+    return <UIDialogClose ref={ref} {...props} disabled={disabled || busy} render={children} />;
+  }
+  return (
+    <UIDialogClose ref={ref} {...props} disabled={disabled || busy}>
+      {children}
+    </UIDialogClose>
+  );
+}
+
+function DialogContent({
+  className,
+  children,
+  size = "default",
+  onOpenAutoFocus,
+  onCloseAutoFocus,
+  onPointerDownOutside,
+  onEscapeKeyDown,
+  initialFocus,
+  finalFocus,
+  onClick,
+  ref,
+  ...props
+}: DialogContentProps) {
+  const behaviorRef = React.useContext(DialogBehaviorContext);
+  React.useEffect(() => {
+    if (!behaviorRef) return;
+    behaviorRef.current = { onPointerDownOutside, onEscapeKeyDown };
+  }, [behaviorRef, onPointerDownOutside, onEscapeKeyDown]);
+  const resolvedInitialFocus = onOpenAutoFocus
+    ? () => {
+        const event = new Event("autofocus", { cancelable: true });
+        onOpenAutoFocus(event);
+        return event.defaultPrevented ? (document.activeElement as HTMLElement | null) : undefined;
+      }
+    : initialFocus;
+  const resolvedFinalFocus = onCloseAutoFocus
+    ? () => {
+        const event = new Event("autofocus", { cancelable: true });
+        onCloseAutoFocus(event);
+        return event.defaultPrevented ? (document.activeElement as HTMLElement | null) : undefined;
+      }
+    : finalFocus;
+  return (
+    <>
+      <DialogOverlay />
+      <UIDialogContent
+        ref={ref}
+        initialFocus={resolvedInitialFocus}
+        finalFocus={resolvedFinalFocus}
+        onClick={(event) => {
+          event.stopPropagation();
+          onClick?.(event);
+        }}
+        className={cn(
+          "bg-background duration-ui ease-fluent fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] min-w-0 -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-hidden rounded-xl border p-6 shadow-[var(--shadow-modal)] transition-[opacity,transform] data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0",
+          {
+            compact: "max-w-md",
+            default: "max-w-lg",
+            wide: "max-w-2xl",
+            large: "max-w-3xl",
+            workspace: "max-w-[calc(100dvw-4rem)]",
+          }[size],
+          className,
+        )}
+        {...props}
+      >
         {children}
-      </UIDialogClose>
-    );
-  },
-);
-DialogClose.displayName = "DialogClose";
-
-const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(
-  (
-    {
-      className,
-      children,
-      size = "default",
-      onOpenAutoFocus,
-      onCloseAutoFocus,
-      onPointerDownOutside,
-      onEscapeKeyDown,
-      initialFocus,
-      finalFocus,
-      onClick,
-      ...props
-    },
-    ref,
-  ) => {
-    const behaviorRef = React.useContext(DialogBehaviorContext);
-    React.useEffect(() => {
-      if (!behaviorRef) return;
-      behaviorRef.current = { onPointerDownOutside, onEscapeKeyDown };
-    }, [behaviorRef, onPointerDownOutside, onEscapeKeyDown]);
-    const resolvedInitialFocus = onOpenAutoFocus
-      ? () => {
-          const event = {
-            defaultPrevented: false,
-            preventDefault() {
-              event.defaultPrevented = true;
-            },
-          };
-          onOpenAutoFocus(event as unknown as Event);
-          return event.defaultPrevented ? (document.activeElement as HTMLElement | null) : undefined;
-        }
-      : initialFocus;
-    const resolvedFinalFocus = onCloseAutoFocus
-      ? () => {
-          const event = {
-            defaultPrevented: false,
-            preventDefault() {
-              event.defaultPrevented = true;
-            },
-          };
-          onCloseAutoFocus(event as unknown as Event);
-          return event.defaultPrevented ? (document.activeElement as HTMLElement | null) : undefined;
-        }
-      : finalFocus;
-    return (
-      <>
-        <DialogOverlay />
-        <UIDialogContent
-          ref={ref}
-          initialFocus={resolvedInitialFocus}
-          finalFocus={resolvedFinalFocus}
-          onClick={(event) => {
-            event.stopPropagation();
-            onClick?.(event);
-          }}
-          className={cn(
-            "bg-background duration-ui ease-fluent fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] min-w-0 -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-hidden rounded-xl border p-6 shadow-[var(--shadow-modal)] transition-[opacity,transform] data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0",
-            {
-              compact: "max-w-md",
-              default: "max-w-lg",
-              wide: "max-w-2xl",
-              large: "max-w-3xl",
-              workspace: "max-w-[calc(100dvw-4rem)]",
-            }[size],
-            className,
-          )}
-          {...props}
-        >
-          {children}
-          <DialogClose className="focus-windows absolute top-4 right-4 inline-flex size-8 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100 disabled:pointer-events-none disabled:opacity-50">
-            <X className="h-4 w-4" />
-            <span className="sr-only">关闭</span>
-          </DialogClose>
-        </UIDialogContent>
-      </>
-    );
-  },
-);
-DialogContent.displayName = "DialogContent";
+        <DialogClose className="focus-windows absolute top-4 right-4 inline-flex size-8 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100 disabled:pointer-events-none disabled:opacity-50">
+          <X className="h-4 w-4" />
+          <span className="sr-only">关闭</span>
+        </DialogClose>
+      </UIDialogContent>
+    </>
+  );
+}
 
 const DialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div className={cn("flex shrink-0 flex-col space-y-1.5 pr-6 text-left", className)} {...props} />
@@ -227,10 +208,13 @@ const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivEleme
   />
 );
 
-const DialogTitle = React.forwardRef<
-  HTMLHeadingElement,
-  React.ComponentProps<typeof UIDialogTitle> & { asChild?: boolean }
->(({ asChild = false, className, children, ...props }, ref) => {
+function DialogTitle({
+  asChild = false,
+  className,
+  children,
+  ref,
+  ...props
+}: React.ComponentProps<typeof UIDialogTitle> & { asChild?: boolean }) {
   if (asChild && React.isValidElement(children)) {
     return (
       <UIDialogTitle
@@ -246,13 +230,15 @@ const DialogTitle = React.forwardRef<
       {children}
     </UIDialogTitle>
   );
-});
-DialogTitle.displayName = "DialogTitle";
+}
 
-const DialogDescription = React.forwardRef<
-  HTMLParagraphElement,
-  React.ComponentProps<typeof UIDialogDescription> & { asChild?: boolean }
->(({ asChild = false, className, children, ...props }, ref) => {
+function DialogDescription({
+  asChild = false,
+  className,
+  children,
+  ref,
+  ...props
+}: React.ComponentProps<typeof UIDialogDescription> & { asChild?: boolean }) {
   if (asChild && React.isValidElement(children)) {
     return (
       <UIDialogDescription
@@ -268,8 +254,7 @@ const DialogDescription = React.forwardRef<
       {children}
     </UIDialogDescription>
   );
-});
-DialogDescription.displayName = "DialogDescription";
+}
 
 export {
   Dialog,

@@ -54,7 +54,7 @@ it("routes native models through local IPC without creating a browser worker", a
   expect(worker).not.toHaveBeenCalled();
   expect(result.timings).toMatchObject({ warm: false, inferenceMs: 12 });
   expect(progress).toHaveBeenCalledWith({ detail: "已编码 1 / 1 条" });
-  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_cancel", { job: 9 });
+  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_cancel", { job: 9 }, undefined);
   vi.unstubAllGlobals();
 });
 
@@ -86,7 +86,7 @@ it("cancels the native process job and refuses its late result", async () => {
   abort.abort();
   finish({ inferenceMs: 12 });
   await expect(pending).rejects.toMatchObject({ name: "AbortError" });
-  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_cancel", { job: 11 });
+  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_cancel", { job: 11 }, undefined);
 });
 
 it("preserves native warm timings and releases the exact resident session on unload", async () => {
@@ -111,5 +111,5 @@ it("preserves native warm timings and releases the exact resident session on unl
   });
   expect(result.timings).toMatchObject({ warm: true, loadMs: 0 });
   unloadEmbeddingSession();
-  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_native_release", { session: "latest" });
+  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_native_release", { session: "latest" }, undefined);
 });

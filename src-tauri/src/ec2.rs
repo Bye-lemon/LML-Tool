@@ -37,7 +37,7 @@ fn ec2_op_error_msg(e: impl ProvideErrorMetadata + std::fmt::Display) -> String 
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct InstanceRow {
     /// 配置中的机器键（同一租户内唯一；实例 id 可能重复）
     pub key: String,
@@ -53,7 +53,7 @@ pub struct InstanceRow {
 }
 
 /// EC2 实例详情（用于详情弹窗）
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct InstanceDetail {
     pub id: String,
     pub alias: String,

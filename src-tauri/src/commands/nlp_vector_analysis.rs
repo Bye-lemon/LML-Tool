@@ -23,7 +23,7 @@ fn checkpoint(cancel: &AtomicBool) -> Result<(), String> {
 
 const SAMPLE_LIMIT: usize = 768;
 const SEED: u64 = 42;
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AnalysisOptions {
     pub sample_size: usize,

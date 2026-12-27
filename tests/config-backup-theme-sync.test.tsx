@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   setTheme: vi.fn(),
 }));
 
-vi.mock("next-themes", () => ({ useTheme: () => ({ setTheme: mocks.setTheme }) }));
+vi.mock("@/components/theme-provider", () => ({ useTheme: () => ({ setTheme: mocks.setTheme }) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.open, save: vi.fn() }));
 vi.mock("@/lib/tools", () => ({ isTauriRuntime: () => true }));
 vi.mock("@/hooks/useQueries", () => ({ useConfigBackupSectionsQuery: mocks.query }));

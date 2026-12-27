@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { listen } from "@tauri-apps/api/event";
+import { listenSafe } from "@/lib/tauri-events";
 import * as api from "@/lib/ec2-ssh-api";
 import { queryKeys } from "@/lib/query-client";
 import type { SshIpSource } from "@/types/ec2-ssh";
@@ -10,20 +10,9 @@ const KEY = ["ec2-ssh", "bindings"] as const;
 export function useEc2SshBindings() {
   const client = useQueryClient();
   useEffect(() => {
-    let dispose: (() => void) | undefined;
-    let cancelled = false;
-    void listen(api.EC2_SSH_EVENT, () => {
+    return listenSafe(api.EC2_SSH_EVENT, () => {
       void client.invalidateQueries({ queryKey: KEY });
-    })
-      .then((unlisten) => {
-        if (cancelled) unlisten();
-        else dispose = unlisten;
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-      dispose?.();
-    };
+    });
   }, [client]);
   return useQuery({
     queryKey: KEY,

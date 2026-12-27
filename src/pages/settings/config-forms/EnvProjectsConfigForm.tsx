@@ -9,7 +9,7 @@ import { Plus, Trash2 } from "@/components/ui/fluent-icons";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { DrawerArt } from "@/components/layout/state-art";
 import { STATE_COPY } from "@/lib/state-copy";
-import { forwardRef, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   ConfigDetailHeader,
@@ -20,7 +20,7 @@ import {
 import { EditableRuleTable } from "./EditableRuleTable";
 import { envProjectsFormSchema, type EnvProjectsFormValues } from "./schemas";
 import { createEmptyEnvProjectDef, parseEnvProjectsFormData, serializeEnvProjectsForm } from "./serialize";
-import type { ConfigFormHandle, ConfigFormProps } from "./types";
+import type { ConfigFormProps } from "./types";
 import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 
 function EnvProjectVars({ form, projectIndex }: { form: FormModel<EnvProjectsFormValues>; projectIndex: number }) {
@@ -202,10 +202,7 @@ function EnvProjectVars({ form, projectIndex }: { form: FormModel<EnvProjectsFor
   );
 }
 
-export const EnvProjectsConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(function EnvProjectsConfigForm(
-  { initialData, onDirtyChange },
-  ref,
-) {
+export function EnvProjectsConfigForm({ initialData, onDirtyChange, ref }: ConfigFormProps) {
   const { form, reset } = useValidatedForm<EnvProjectsFormValues>({
     schema: envProjectsFormSchema,
     defaultValues: { projects: parseEnvProjectsFormData(initialData) },
@@ -335,4 +332,4 @@ export const EnvProjectsConfigForm = forwardRef<ConfigFormHandle, ConfigFormProp
       </div>
     </Form>
   );
-});
+}

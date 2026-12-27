@@ -58,6 +58,26 @@ export function useLlmSettingsQuery() {
   });
 }
 
+export function useLlmRegistryQuery() {
+  return useQuery({
+    queryKey: queryKeys.settings.llmRegistry,
+
+    queryFn: () => api.getLlmRegistry(),
+
+    ...queryPresets.settings,
+  });
+}
+
+export function useVoiceProviderSettingsQuery() {
+  return useQuery({
+    queryKey: queryKeys.settings.voiceProvider,
+
+    queryFn: () => api.getVoiceProviderSettings(),
+
+    ...queryPresets.settings,
+  });
+}
+
 export function useImageGenServicesQuery() {
   return useQuery({
     queryKey: queryKeys.settings.imageGenServices,

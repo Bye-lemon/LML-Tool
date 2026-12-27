@@ -1,5 +1,6 @@
-//! PageAgent 页面自动化用的 OpenAI 兼容 LLM 配置（config.toml 的 [llm] 段）。
+//! OpenAI 兼容 LLM 服务配置（config.toml 的 [llm] 段，支持多模型服务与默认项）。
 
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -25,7 +26,7 @@ fn http_client() -> &'static reqwest::Client {
     })
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, specta::Type)]
 pub struct LlmSettings {
     #[serde(default)]
     pub base_url: String,
@@ -35,7 +36,87 @@ pub struct LlmSettings {
     pub model: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, specta::Type)]
+pub struct LlmService {
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub base_url: String,
+    #[serde(default)]
+    pub api_key: String,
+    #[serde(default)]
+    pub model: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, specta::Type)]
+pub struct LlmRegistry {
+    #[serde(default)]
+    pub active: String,
+    #[serde(default)]
+    pub services: BTreeMap<String, LlmService>,
+}
+
+impl LlmService {
+    pub fn into_settings(self) -> LlmSettings {
+        LlmSettings {
+            base_url: self.base_url,
+            api_key: self.api_key,
+            model: self.model,
+        }
+    }
+}
+
+impl LlmRegistry {
+    pub fn resolved_active(&self) -> Option<(&str, &LlmService)> {
+        if !self.active.is_empty() {
+            if let Some((id, svc)) = self.services.get_key_value(self.active.as_str()) {
+                return Some((id.as_str(), svc));
+            }
+        }
+        self.services
+            .iter()
+            .next()
+            .map(|(id, svc)| (id.as_str(), svc))
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        for id in self.services.keys() {
+            let trimmed = id.trim();
+            if trimmed.is_empty() || trimmed != id {
+                return Err("模型服务 ID 不能为空或包含首尾空格".into());
+            }
+        }
+        Ok(())
+    }
+
+    fn normalized(mut self) -> Self {
+        let mut cleaned = BTreeMap::new();
+        for (id, mut svc) in self.services {
+            let key = id.trim().to_string();
+            if key.is_empty() {
+                continue;
+            }
+            svc.label = svc.label.trim().to_string();
+            if svc.label.is_empty() {
+                svc.label = key.clone();
+            }
+            svc.base_url = svc.base_url.trim().to_string();
+            svc.api_key = svc.api_key.trim().to_string();
+            svc.model = svc.model.trim().to_string();
+            cleaned.insert(key, svc);
+        }
+        self.services = cleaned;
+        let active = self.active.trim().to_string();
+        self.active = if !active.is_empty() && self.services.contains_key(&active) {
+            active
+        } else {
+            self.services.keys().next().cloned().unwrap_or_default()
+        };
+        self
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct LlmConnectionTestResult {
     pub success: bool,
     pub connectivity: String,
@@ -44,29 +125,101 @@ pub struct LlmConnectionTestResult {
     pub detail: String,
 }
 
-pub fn load_settings() -> Result<LlmSettings, String> {
+pub fn load_registry() -> Result<LlmRegistry, String> {
     let snippet = unified_config::read_section("llm.toml")?;
     if snippet.trim().is_empty() {
-        return Ok(LlmSettings::default());
+        return Ok(LlmRegistry::default());
     }
-
-    parse_llm_from_snippet(&snippet)
+    parse_llm_registry_from_snippet(&snippet)
 }
 
-fn parse_llm_from_snippet(snippet: &str) -> Result<LlmSettings, String> {
+fn parse_llm_registry_from_snippet(snippet: &str) -> Result<LlmRegistry, String> {
     let val: toml::Value =
         toml::from_str(snippet).map_err(|e| format!("解析 llm 配置失败: {e}"))?;
     let llm_val = val.get("llm").cloned().unwrap_or(val);
-
-    llm_val
+    let Some(table) = llm_val.as_table() else {
+        return Ok(LlmRegistry::default());
+    };
+    if table
+        .get("services")
+        .and_then(toml::Value::as_table)
+        .is_some()
+    {
+        let registry: LlmRegistry = llm_val
+            .try_into()
+            .map_err(|e| format!("解析 llm 服务列表失败: {e}"))?;
+        return Ok(registry.normalized());
+    }
+    let legacy: LlmSettings = llm_val
         .try_into()
-        .map_err(|e| format!("解析 llm 配置失败: {e}"))
+        .map_err(|e| format!("解析 llm 配置失败: {e}"))?;
+    if legacy.base_url.trim().is_empty()
+        && legacy.api_key.trim().is_empty()
+        && legacy.model.trim().is_empty()
+    {
+        return Ok(LlmRegistry::default());
+    }
+    let mut services = BTreeMap::new();
+    services.insert(
+        "default".to_string(),
+        LlmService {
+            label: "默认模型".to_string(),
+            base_url: legacy.base_url,
+            api_key: legacy.api_key,
+            model: legacy.model,
+        },
+    );
+    Ok(LlmRegistry {
+        active: "default".to_string(),
+        services,
+    }
+    .normalized())
+}
+
+#[derive(Serialize)]
+struct LlmTomlRoot<'a> {
+    llm: &'a LlmRegistry,
+}
+
+pub fn save_registry(cfg: &LlmRegistry) -> Result<(), String> {
+    cfg.validate()?;
+    let normalized = cfg.clone().normalized();
+    let root = LlmTomlRoot { llm: &normalized };
+    let snippet = toml::to_string_pretty(&root).map_err(|e| e.to_string())?;
+    unified_config::write_section("llm.toml", &snippet)
+}
+
+pub fn load_settings() -> Result<LlmSettings, String> {
+    let registry = load_registry()?;
+    Ok(registry
+        .resolved_active()
+        .map(|(_, svc)| svc.clone().into_settings())
+        .unwrap_or_default())
 }
 
 pub fn save_settings(cfg: &LlmSettings) -> Result<(), String> {
-    let inner = toml::to_string_pretty(cfg).map_err(|e| e.to_string())?;
-    let snippet = format!("[llm]\n{inner}");
-    unified_config::write_section("llm.toml", &snippet)
+    let mut registry = load_registry()?;
+    let target_id = registry
+        .resolved_active()
+        .map(|(id, _)| id.to_string())
+        .unwrap_or_else(|| "default".to_string());
+    let existing_label = registry
+        .services
+        .get(&target_id)
+        .map(|s| s.label.clone())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "默认模型".to_string());
+    registry.services.insert(
+        target_id.clone(),
+        LlmService {
+            label: existing_label,
+            base_url: cfg.base_url.clone(),
+            api_key: cfg.api_key.clone(),
+            model: cfg.model.clone(),
+        },
+    );
+    registry.active = target_id;
+    save_registry(&registry)
 }
 
 pub(crate) fn normalize_openai_url(raw: &str) -> Result<String, String> {
@@ -321,6 +474,46 @@ pub async fn test_connection(cfg: &LlmSettings) -> Result<LlmConnectionTestResul
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn parse_legacy_single_llm_as_default_service() {
+        let snippet = r#"
+[llm]
+base_url = "https://api.deepseek.com/v1"
+api_key = "sk-legacy"
+model = "deepseek-flash"
+"#;
+        let reg = parse_llm_registry_from_snippet(snippet).unwrap();
+        assert_eq!(reg.active, "default");
+        assert_eq!(reg.services.len(), 1);
+        let svc = &reg.services["default"];
+        assert_eq!(svc.label, "默认模型");
+        assert_eq!(svc.base_url, "https://api.deepseek.com/v1");
+        assert_eq!(svc.api_key, "sk-legacy");
+        assert_eq!(svc.model, "deepseek-flash");
+    }
+
+    #[test]
+    fn parse_multi_service_registry_and_normalize_active() {
+        let snippet = r#"
+[llm]
+active = "missing"
+
+[llm.services.deepseek]
+label = "DeepSeek"
+base_url = "https://api.deepseek.com/v1"
+model = "deepseek-flash"
+
+[llm.services.openai]
+label = "OpenAI"
+base_url = "https://api.openai.com/v1"
+model = "gpt-4o-mini"
+"#;
+        let reg = parse_llm_registry_from_snippet(snippet).unwrap();
+        assert_eq!(reg.services.len(), 2);
+        assert_eq!(reg.active, "deepseek");
+        assert_eq!(reg.resolved_active().unwrap().0, "deepseek");
+    }
 
     #[test]
     fn parse_string_content() {

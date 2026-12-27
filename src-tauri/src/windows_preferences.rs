@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowsPreferences {
     pub accent: String,
@@ -94,7 +94,7 @@ pub fn get_windows_preferences() -> WindowsPreferences {
 }
 
 /// Windows 全局亮/暗色：应用与系统（任务栏、开始菜单）两个开关。
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowsColorMode {
     pub apps_dark: bool,
@@ -133,7 +133,9 @@ pub fn get_windows_color_mode() -> WindowsColorMode {
 }
 
 #[tauri::command]
-pub async fn set_windows_color_mode(dark: bool) -> Result<WindowsColorMode, String> {
+pub async fn set_windows_color_mode(
+    dark: bool,
+) -> Result<WindowsColorMode, crate::error::AppError> {
     #[cfg(windows)]
     {
         tauri::async_runtime::spawn_blocking(move || {
@@ -150,12 +152,13 @@ pub async fn set_windows_color_mode(dark: bool) -> Result<WindowsColorMode, Stri
             Ok(get_windows_color_mode())
         })
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| crate::error::AppError::Internal(e.to_string()))?
+        .map_err(crate::error::AppError::Io)
     }
     #[cfg(not(windows))]
     {
         let _ = dark;
-        Err("仅支持 Windows".into())
+        Err(crate::error::AppError::Internal("仅支持 Windows".into()))
     }
 }
 

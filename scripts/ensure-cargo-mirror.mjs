@@ -1,7 +1,7 @@
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const REGISTRY_BLOCK = `
 [registries.rsproxy-sparse]
@@ -48,6 +48,6 @@ export function ensureCargoMirrorConfig() {
   console.log(`Appended [registries.rsproxy-sparse] to ${configPath}.`);
 }
 
-if (process.argv[1]?.endsWith("ensure-cargo-mirror.mjs")) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   ensureCargoMirrorConfig();
 }

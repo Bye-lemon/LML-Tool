@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { useTheme } from "next-themes";
+import { useTheme } from "@/components/theme-provider";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Copy, Download, Eye, Upload } from "@/components/ui/fluent-icons";
 import { toast } from "@/lib/toast";
@@ -21,7 +21,9 @@ import {
   usePreviewConfigBackupMutation,
 } from "@/hooks/useMutations";
 import type { BackupPreviewDto, ImportBackupResultDto } from "@/lib/tauri-commands";
+import { resolvePath } from "@/lib/base64";
 import { isTauriRuntime } from "@/lib/tools";
+import { THEME_KEY } from "@/lib/tools-constants";
 import { applyImportedFrontendPrefs, collectBackupFrontendPrefs } from "@/lib/backup-frontend-prefs";
 
 type ImportMode = "merge" | "replace";
@@ -34,15 +36,14 @@ interface ImportResultView {
 }
 
 /**
- * 把导入结果中的前端偏好写回 localStorage，并同步 next-themes 的实时主题状态。
- * 返回应传给 next-themes setTheme 的目标主题（无同步需求时为 null）。
+ * 把导入结果中的前端偏好写回 localStorage，并同步主题上下文的实时主题状态。
+ * 返回应传给 setTheme 的目标主题（无同步需求时为 null）。
  */
 function applyBackupResultPrefs(result: ImportBackupResultDto, mode: ImportMode): string | null {
   const prefs = result.imported_frontend_prefs ?? {};
   if (Object.keys(prefs).length === 0 && !result.imported_theme_mode) return null;
   applyImportedFrontendPrefs(mode, prefs, result.imported_theme_mode ?? undefined);
-  const themeKey = "lml-tool-theme";
-  const explicitTheme = prefs[themeKey];
+  const explicitTheme = prefs[THEME_KEY];
   const importedThemeMode = result.imported_theme_mode;
   if (typeof explicitTheme === "string" && explicitTheme.length > 0) return explicitTheme;
   if (importedThemeMode === "light" || importedThemeMode === "dark" || importedThemeMode === "system") {
@@ -53,18 +54,12 @@ function applyBackupResultPrefs(result: ImportBackupResultDto, mode: ImportMode)
 
 const PRE_IMPORT_BACKUP_HINT = "%USERPROFILE%\\.lml-tool\\backups";
 
-function resolvePath(pathOrRef: string | { path?: string } | null | undefined): string {
-  if (typeof pathOrRef === "string") return pathOrRef;
-  if (pathOrRef && typeof pathOrRef === "object" && pathOrRef.path != null) return String(pathOrRef.path);
-  return String(pathOrRef ?? "");
-}
-
 export default function ConfigBackupSettings() {
   const { data: sections = [], isLoading, isError, error, refetch } = useConfigBackupSectionsQuery();
   const exportBackup = useExportConfigBackupMutation();
   const previewBackup = usePreviewConfigBackupMutation();
   const importBackup = useImportConfigBackupMutation();
-  // next-themes 在无 ThemeProvider 时（如单测直接渲染本组件）返回 no-op setTheme，不会抛错。
+  // 无 ThemeProvider 时（如单测直接渲染本组件）返回 no-op setTheme，不会抛错。
   const { setTheme } = useTheme();
 
   const [exportSections, setExportSections] = useState<Set<string>>(

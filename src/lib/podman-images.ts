@@ -1,5 +1,7 @@
 import { Channel } from "@tauri-apps/api/core";
-import { invokeModelToolchain as invokeCommand, requireModelToolchainDesktop } from "@/lib/model-toolchain-command";
+import { requireModelToolchainDesktop } from "@/lib/model-toolchain-command";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta } from "@/lib/command-error";
 
 export interface PodmanOutput {
   digest?: string | null;
@@ -15,7 +17,10 @@ export interface PodmanResult {
   error: string | null;
   path: string | null;
 }
-export const cancelPodmanOperation = (id: string) => invokeCommand<boolean>("cancel_podman_operation", { id });
+export const cancelPodmanOperation = (id: string) => (
+  requireModelToolchainDesktop(),
+  wrapSpecta(spectaCommands.cancelPodmanOperation(id))
+);
 function channel(onOutput: (output: PodmanOutput) => void) {
   requireModelToolchainDesktop();
   const output = new Channel<PodmanOutput>();
@@ -27,4 +32,7 @@ export const downloadRegistryImage = (
   image: string,
   platform: string,
   onOutput: (output: PodmanOutput) => void,
-) => invokeCommand<PodmanResult | null>("download_registry_image", { id, image, platform, output: channel(onOutput) });
+) => (
+  requireModelToolchainDesktop(),
+  wrapSpecta(spectaCommands.downloadRegistryImage(id, image, platform, channel(onOutput)))
+);

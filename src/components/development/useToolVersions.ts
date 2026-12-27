@@ -5,7 +5,7 @@ import { latestVersion, managerFor, providerFor, versionRows } from "@/component
 import { providersForTool } from "@/lib/development-workbench";
 import { parseVersionRows, versionActions, type ManagedVersion } from "@/lib/development-versions";
 import * as api from "@/lib/development-workbench-api";
-import type { WorkbenchFact, WorkbenchOperation, WorkbenchPlan, WorkbenchTool } from "@/lib/generated/ipc-types";
+import type { WorkbenchFact, WorkbenchOperation, WorkbenchPlan, WorkbenchTool } from "@/lib/generated/specta-bindings";
 
 /** 面板与详情共用的版本状态：同一份推导、同一套预览确认流程。 */
 export interface PendingVersionAction {

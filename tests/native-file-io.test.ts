@@ -9,7 +9,7 @@ it("authorizes a native read and preserves every returned byte", async () => {
   mocks.invoke.mockResolvedValue(new Uint8Array([0, 255, 42]).buffer);
   expect(await readPathBytes("D:\\中文.bin")).toEqual(new Uint8Array([0, 255, 42]));
   expect(mocks.allow).toHaveBeenCalledWith("D:\\中文.bin");
-  expect(mocks.invoke).toHaveBeenCalledWith("read_binary_file", { path: "D:\\中文.bin" });
+  expect(mocks.invoke).toHaveBeenCalledWith("read_binary_file", { path: "D:\\中文.bin" }, undefined);
   expect(mocks.allow.mock.invocationCallOrder[0]).toBeLessThan(mocks.invoke.mock.invocationCallOrder[0]);
 });
 it("sends raw bytes and a lossless Unicode path header without granting write authorization", async () => {

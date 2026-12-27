@@ -6,7 +6,8 @@ pub(crate) use system_write_lock::SYSTEM_WRITE_LOCK;
 #[path = "environment_scene_state.rs"]
 pub mod state;
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
+#[serde(rename = "EnvironmentScene")]
 pub struct Scene {
     pub id: String,
     pub name: String,
@@ -21,7 +22,7 @@ pub struct Scene {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub triggers: Vec<WifiTrigger>,
 }
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 pub struct WifiTrigger {
     #[serde(default = "default_true")]
     pub enabled: bool,
@@ -32,7 +33,7 @@ pub struct WifiTrigger {
 fn default_true() -> bool {
     true
 }
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum SsidOperator {
     Equals,
@@ -53,18 +54,18 @@ impl WifiTrigger {
         }
     }
 }
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 pub struct MirrorSelection {
     pub source: String,
     pub scope: String,
     pub value: String,
 }
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 pub struct EnvSelection {
     pub manager: String,
     pub profile_id: String,
 }
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 pub struct ProxySelection {
     pub enabled: bool,
     pub server_profile_id: String,
@@ -73,13 +74,13 @@ pub struct ProxySelection {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sync_env: bool,
 }
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 pub struct SetupScriptSelection {
     pub enabled: bool,
     #[serde(default)]
     pub url: String,
 }
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 pub struct NetworkSelection {
     pub profile_id: String,
     pub interface: String,
@@ -92,7 +93,7 @@ pub(crate) fn wants_file(scope: &str) -> bool {
     matches!(scope, "file" | "both")
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize, specta::Type)]
 pub struct Scenes {
     #[serde(default)]
     pub scenes: Vec<Scene>,
@@ -457,7 +458,7 @@ pub fn remove(id: &str) -> Result<(), String> {
     })
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 pub struct StepResult {
     pub label: String,
     pub status: String,
@@ -484,7 +485,7 @@ pub fn remember_approval(scene: &Scene, fingerprint: &str) -> Result<(), String>
         Ok(())
     })
 }
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct SceneResult {
     pub success: bool,
     pub steps: Vec<StepResult>,

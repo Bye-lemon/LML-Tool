@@ -7,7 +7,7 @@ use std::{
 
 use super::icmp;
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProbeRequest {
     pub kind: String,
@@ -15,14 +15,14 @@ pub struct ProbeRequest {
     pub port: Option<u16>,
     pub timeout_ms: u64,
 }
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProbeAttempt {
     pub address: String,
     pub error: Option<String>,
 }
 /// Aggregated ICMP Echo outcome over every probed target.
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PingReport {
     pub sent: u32,
@@ -33,7 +33,7 @@ pub struct PingReport {
     pub targets: Vec<PingTarget>,
 }
 /// ICMP Echo outcome for one resolved unicast address.
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PingTarget {
     pub address: String,
@@ -45,7 +45,7 @@ pub struct PingTarget {
     pub replies: Vec<PingReply>,
 }
 /// One echo request result. `error` is always serialized (null on success).
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PingReply {
     pub seq: u8,
@@ -53,7 +53,7 @@ pub struct PingReply {
     pub status: String,
     pub error: Option<String>,
 }
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProbeResult {
     pub request: ProbeRequest,

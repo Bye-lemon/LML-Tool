@@ -8,14 +8,14 @@ use crate::ec2::{InstanceDetail, InstanceRow};
 use crate::paths::ec2_config_path;
 use serde::Serialize;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct Ec2TenantSummaryDto {
     pub tenant_id: String,
     pub aws: Ec2TenantAwsSummaryDto,
     pub machines: Vec<crate::ec2_model::MachineDto>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct Ec2TenantAwsSummaryDto {
     pub alias: String,
     pub region: String,
@@ -33,7 +33,10 @@ fn tenant_summary(tenant: crate::ec2_model::TenantDto) -> Ec2TenantSummaryDto {
 }
 
 #[tauri::command]
-pub fn load_ec2_config() -> Result<Vec<Ec2TenantSummaryDto>, String> {
+pub fn load_ec2_config() -> Result<Vec<Ec2TenantSummaryDto>, crate::error::AppError> {
+    load_ec2_config_cmd_inner().map_err(crate::error::AppError::Network)
+}
+fn load_ec2_config_cmd_inner() -> Result<Vec<Ec2TenantSummaryDto>, String> {
     config::load_ec2_config(&ec2_config_path())
         .map(|tenants| tenants.into_iter().map(tenant_summary).collect())
         .map_err(|e| e.to_string())
@@ -41,6 +44,14 @@ pub fn load_ec2_config() -> Result<Vec<Ec2TenantSummaryDto>, String> {
 
 #[tauri::command]
 pub async fn get_ec2_instance_detail(
+    tenant_id: String,
+    instance_id: String,
+) -> Result<InstanceDetail, crate::error::AppError> {
+    get_ec2_instance_detail_cmd_inner(tenant_id, instance_id)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn get_ec2_instance_detail_cmd_inner(
     tenant_id: String,
     instance_id: String,
 ) -> Result<InstanceDetail, String> {
@@ -59,7 +70,14 @@ pub async fn get_ec2_instance_detail(
 }
 
 #[tauri::command]
-pub async fn list_ec2_instances(tenant_id: String) -> Result<Vec<InstanceRow>, String> {
+pub async fn list_ec2_instances(
+    tenant_id: String,
+) -> Result<Vec<InstanceRow>, crate::error::AppError> {
+    list_ec2_instances_cmd_inner(tenant_id)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn list_ec2_instances_cmd_inner(tenant_id: String) -> Result<Vec<InstanceRow>, String> {
     let res = ec2::list_ec2_instances_impl(tenant_id.clone()).await;
     match &res {
         Ok(rows) => audit_command_ok(
@@ -75,7 +93,18 @@ pub async fn list_ec2_instances(tenant_id: String) -> Result<Vec<InstanceRow>, S
 }
 
 #[tauri::command]
-pub async fn start_ec2_instance(tenant_id: String, instance_id: String) -> Result<(), String> {
+pub async fn start_ec2_instance(
+    tenant_id: String,
+    instance_id: String,
+) -> Result<(), crate::error::AppError> {
+    start_ec2_instance_cmd_inner(tenant_id, instance_id)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn start_ec2_instance_cmd_inner(
+    tenant_id: String,
+    instance_id: String,
+) -> Result<(), String> {
     audit_command_result(
         "start_ec2_instance",
         json!({
@@ -88,6 +117,15 @@ pub async fn start_ec2_instance(tenant_id: String, instance_id: String) -> Resul
 
 #[tauri::command]
 pub async fn stop_ec2_instance(
+    tenant_id: String,
+    instance_id: String,
+    force: bool,
+) -> Result<(), crate::error::AppError> {
+    stop_ec2_instance_cmd_inner(tenant_id, instance_id, force)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn stop_ec2_instance_cmd_inner(
     tenant_id: String,
     instance_id: String,
     force: bool,
@@ -104,7 +142,18 @@ pub async fn stop_ec2_instance(
 }
 
 #[tauri::command]
-pub async fn reboot_ec2_instance(tenant_id: String, instance_id: String) -> Result<(), String> {
+pub async fn reboot_ec2_instance(
+    tenant_id: String,
+    instance_id: String,
+) -> Result<(), crate::error::AppError> {
+    reboot_ec2_instance_cmd_inner(tenant_id, instance_id)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn reboot_ec2_instance_cmd_inner(
+    tenant_id: String,
+    instance_id: String,
+) -> Result<(), String> {
     audit_command_result(
         "reboot_ec2_instance",
         json!({

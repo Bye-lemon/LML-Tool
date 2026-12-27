@@ -2,7 +2,7 @@ use crate::NetworkProfileDto;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 pub struct NetworkSnapshot {
     pub mode: String,
     pub ip: String,
@@ -12,7 +12,7 @@ pub struct NetworkSnapshot {
     pub dns_display: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct NetworkPreview {
     pub current: NetworkSnapshot,
     pub target: NetworkProfileDto,

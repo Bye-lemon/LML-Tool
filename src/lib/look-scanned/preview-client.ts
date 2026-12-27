@@ -1,4 +1,8 @@
+import { runWorkerTask } from "@/lib/worker-task";
 import type { ScanParams } from "./params";
+
+const PREVIEW_TIMEOUT_MS = 60_000;
+
 /** Callers abort obsolete requests; terminating the worker also stops synchronous effects. */
 export function processScanImage(
   image: ImageData,
@@ -7,80 +11,44 @@ export function processScanImage(
   signal: AbortSignal,
 ): Promise<ImageData> {
   signal.throwIfAborted();
-  const worker = new Worker(new URL("./preview.worker.ts", import.meta.url), { type: "module" });
-  return new Promise((resolve, reject) => {
-    const cleanup = () => {
-      signal.removeEventListener("abort", abort);
-      worker.terminate();
-    };
-    const abort = () => {
-      cleanup();
-      reject(new DOMException("扫描预览已取消", "AbortError"));
-    };
-    signal.addEventListener("abort", abort, { once: true });
-    worker.onmessage = (
-      event: MessageEvent<{ pixels: ArrayBuffer; width: number; height: number; error?: string }>,
-    ) => {
-      cleanup();
-      if (event.data.error) reject(new Error(event.data.error));
-      else {
-        try {
-          resolve(new ImageData(new Uint8ClampedArray(event.data.pixels), event.data.width, event.data.height));
-        } catch (error) {
-          reject(error);
-        }
-      }
-    };
-    worker.onerror = (event) => {
-      cleanup();
-      reject(new Error(event.message || "扫描预览 Worker 失败"));
-    };
-    worker.onmessageerror = () => {
-      cleanup();
-      reject(new Error("无法读取扫描预览"));
-    };
-    try {
-      const pixels = new Uint8ClampedArray(image.data).buffer;
-      worker.postMessage({ kind: "image", pixels, width: image.width, height: image.height, params, seed }, [pixels]);
-    } catch (error) {
-      cleanup();
-      reject(error);
-    }
-  });
+  const pixels = new Uint8ClampedArray(image.data).buffer;
+  return runWorkerTask<ImageData, { pixels: ArrayBuffer; width: number; height: number; error?: string }>(
+    () => new Worker(new URL("./preview.worker.ts", import.meta.url), { type: "module" }),
+    { kind: "image", pixels, width: image.width, height: image.height, params, seed },
+    {
+      signal,
+      timeoutMs: PREVIEW_TIMEOUT_MS,
+      transfer: [pixels],
+      cancelled: () => new DOMException("扫描预览已取消", "AbortError"),
+      timedOut: "扫描预览超时",
+      failed: (event) => event.message || "扫描预览 Worker 失败",
+      messageError: "无法读取扫描预览",
+      onMessage: (data, finish) => {
+        if (data.error) finish(undefined, new Error(data.error));
+        else finish(new ImageData(new Uint8ClampedArray(data.pixels), data.width, data.height));
+      },
+    },
+  );
 }
 
 export function hashScanBytes(bytes: Uint8Array, signal: AbortSignal): Promise<string> {
   signal.throwIfAborted();
-  const worker = new Worker(new URL("./preview.worker.ts", import.meta.url), { type: "module" });
-  return new Promise((resolve, reject) => {
-    const cleanup = () => {
-      signal.removeEventListener("abort", abort);
-      worker.terminate();
-    };
-    const abort = () => {
-      cleanup();
-      reject(new DOMException("默认种子计算已取消", "AbortError"));
-    };
-    signal.addEventListener("abort", abort, { once: true });
-    worker.onmessage = (event: MessageEvent<{ seed?: string; error?: string }>) => {
-      cleanup();
-      if (event.data.seed) resolve(event.data.seed);
-      else reject(new Error(event.data.error || "默认种子计算失败"));
-    };
-    worker.onerror = (event) => {
-      cleanup();
-      reject(new Error(event.message || "默认种子 Worker 失败"));
-    };
-    worker.onmessageerror = () => {
-      cleanup();
-      reject(new Error("无法读取默认种子"));
-    };
-    try {
-      const pixels = bytes.slice().buffer;
-      worker.postMessage({ kind: "hash", pixels }, [pixels]);
-    } catch (error) {
-      cleanup();
-      reject(error);
-    }
-  });
+  const pixels = bytes.slice().buffer;
+  return runWorkerTask<string, { seed?: string; error?: string }>(
+    () => new Worker(new URL("./preview.worker.ts", import.meta.url), { type: "module" }),
+    { kind: "hash", pixels },
+    {
+      signal,
+      timeoutMs: PREVIEW_TIMEOUT_MS,
+      transfer: [pixels],
+      cancelled: () => new DOMException("默认种子计算已取消", "AbortError"),
+      timedOut: "默认种子计算超时",
+      failed: (event) => event.message || "默认种子 Worker 失败",
+      messageError: "无法读取默认种子",
+      onMessage: (data, finish) => {
+        if (data.seed) finish(data.seed);
+        else finish(undefined, new Error(data.error || "默认种子计算失败"));
+      },
+    },
+  );
 }

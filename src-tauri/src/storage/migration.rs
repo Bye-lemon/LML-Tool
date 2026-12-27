@@ -12,7 +12,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 pub struct MigrationPlan {
     pub logical_path: String,
     pub source: String,
@@ -23,7 +23,7 @@ pub struct MigrationPlan {
     pub available_bytes: u64,
     pub revision: String,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 pub struct MigrationState {
     pub id: String,
     pub phase: String,
@@ -35,7 +35,7 @@ pub struct MigrationState {
     #[serde(default)]
     pub verified_digest: Option<String>,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 pub struct CleanupPlan {
     pub paths: Vec<String>,
     pub files: usize,
@@ -133,16 +133,8 @@ pub fn read_state(control: &Path) -> Result<Option<MigrationState>, String> {
 
 pub fn write_state(control: &Path, state: &MigrationState) -> Result<(), String> {
     scan::regular(control, true)?;
-    let temporary = control.join("migration.tmp");
-    if temporary.exists() {
-        scan::regular(&temporary, false)?;
-    }
-    let mut file = fs::File::create(&temporary).map_err(|e| e.to_string())?;
-    file.write_all(&serde_json::to_vec_pretty(state).map_err(|e| e.to_string())?)
-        .and_then(|_| file.sync_all())
-        .map_err(|e| e.to_string())?;
-    drop(file);
-    fs::rename(temporary, control.join("migration.json")).map_err(|e| e.to_string())
+    let bytes = serde_json::to_vec_pretty(state).map_err(|e| e.to_string())?;
+    crate::atomic_file::write(&control.join("migration.json"), &bytes)
 }
 
 fn validate_state(logical: &Path, state: &MigrationState) -> Result<(), String> {

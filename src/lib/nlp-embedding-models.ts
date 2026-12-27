@@ -1,11 +1,12 @@
 import { isTauri, Channel } from "@tauri-apps/api/core";
-import { invokeCommand as invoke } from "@/lib/command-error";
-import type { EmbeddingDownload } from "@/lib/generated/ipc-types";
+import type { EmbeddingDownload } from "@/lib/generated/specta-bindings";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { createStore, useSelector } from "@tanstack/react-store";
 import { queryClient, queryKeys } from "./query-client";
 import { EMBEDDING_MODELS, type EmbeddingConfig, type EmbeddingModel } from "./nlp-embedding";
 import { invalidateEmbeddingSession, runEmbeddingSession } from "./nlp-embedding-session";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 
 export type EmbeddingCache = {
   model: string;
@@ -32,7 +33,7 @@ function embeddingCacheOptions(verify = false) {
     retry: false,
     queryFn: async () => {
       if (verify) invalidateEmbeddingSession();
-      const models = await invoke<EmbeddingCache[]>("nlp_embedding_cache_list", { verify });
+      const models = (await wrapSpecta(spectaCommands.nlpEmbeddingCacheList(verify))) as unknown as EmbeddingCache[];
       for (const old of cachedModels()) {
         const next = models.find((model) => model.model === old.model);
         if (!next?.ready || next.fingerprint !== old.fingerprint) invalidateEmbeddingSession(old.model);
@@ -101,11 +102,11 @@ export async function downloadEmbeddingModel(
   invalidateEmbeddingSession(model);
   let job: number | null = null;
   const abort = () => {
-    if (job !== null) void invoke("nlp_embedding_cancel", { job }).catch(() => {});
+    if (job !== null) void wrapSpecta(spectaCommands.nlpEmbeddingCancel(job)).catch(() => {});
   };
   signal.addEventListener("abort", abort, { once: true });
   try {
-    job = await invoke<number>("nlp_embedding_begin");
+    job = await wrapSpecta(spectaCommands.nlpEmbeddingBegin());
     if (signal.aborted) {
       abort();
       signal.throwIfAborted();
@@ -120,7 +121,7 @@ export async function downloadEmbeddingModel(
             `${p.file} · ${(p.downloaded / 1048576).toFixed(1)}${p.total ? ` / ${(p.total / 1048576).toFixed(1)}` : ""} MiB`,
           );
       };
-      await invoke<ArrayBuffer>("nlp_embedding_file", { job, model, source, file, offline: false, onProgress });
+      await wrapSpecta(spectaCommands.nlpEmbeddingFile(job, model, source, file, false, onProgress));
     }
     signal.throwIfAborted();
     await refreshEmbeddingCache(true);
@@ -135,7 +136,7 @@ export async function removeEmbeddingModel(plan: EmbeddingCache) {
   const release = acquireEmbeddingLease("删除模型缓存");
   invalidateEmbeddingSession(plan.model);
   try {
-    await invoke("nlp_embedding_cache_remove", { model: plan.model, fingerprint: plan.fingerprint });
+    await wrapSpectaVoid(spectaCommands.nlpEmbeddingCacheRemove(plan.model, plan.fingerprint));
     await refreshEmbeddingCache();
   } finally {
     release();
@@ -151,7 +152,7 @@ export async function importEmbeddingModel(
   signal.throwIfAborted();
   const release = acquireEmbeddingLease("导入本地模型");
   try {
-    const imported = await invoke<EmbeddingCache | null>("nlp_embedding_import");
+    const imported = (await wrapSpecta(spectaCommands.nlpEmbeddingImport())) as EmbeddingCache | null;
     if (!imported) return null;
     return await validateEmbeddingCache(imported, signal, progress);
   } finally {
@@ -194,20 +195,14 @@ export async function validateEmbeddingCache(
     signal.throwIfAborted();
   } catch (error) {
     if (signal.aborted && imported.ready) throw error;
-    await invoke("nlp_embedding_validate", {
-      model: imported.model,
-      fingerprint: descriptor.fingerprint,
-      error: String(error),
-    });
+    await wrapSpecta(spectaCommands.nlpEmbeddingValidate(imported.model, descriptor.fingerprint, String(error)));
     await refreshEmbeddingCache();
     if (signal.aborted) throw error;
     throw new Error(`模型已缓存，但推理验证失败：${String(error)}`, { cause: error });
   }
-  const verified = await invoke<EmbeddingCache>("nlp_embedding_validate", {
-    model: imported.model,
-    fingerprint: descriptor.fingerprint,
-    error: null,
-  });
+  const verified = (await wrapSpecta(
+    spectaCommands.nlpEmbeddingValidate(imported.model, descriptor.fingerprint, null),
+  )) as unknown as EmbeddingCache;
   await refreshEmbeddingCache();
   if (!verified.ready) throw new Error(verified.error || "模型推理已执行，但缓存未通过完整性校验。");
   return verified;

@@ -146,6 +146,13 @@ pub fn output_to_cmd(output: Output) -> CmdOutput {
 /// 解析 `v1.2.3` / `1.2.3` 风格版本号，返回 (major, minor, patch) 或 None。
 pub fn parse_semver_loose(raw: &str) -> Option<(u32, u32, u32)> {
     let s = raw.trim().trim_start_matches('v');
+    if let Ok(ver) = semver::Version::parse(s) {
+        return Some((
+            u32::try_from(ver.major).ok()?,
+            u32::try_from(ver.minor).ok()?,
+            u32::try_from(ver.patch).ok()?,
+        ));
+    }
     let mut parts = s.split('.');
     let major = parts.next()?.parse().ok()?;
     let minor = parts.next().unwrap_or("0").parse().ok()?;

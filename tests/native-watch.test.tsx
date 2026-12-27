@@ -1,12 +1,12 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useNativeWatch } from "@/hooks/useNativeWatch";
-import type { NativeChange } from "@/lib/generated/ipc-types";
+import type { NativeChange } from "@/lib/generated/specta-bindings";
 
 const mock = vi.hoisted(() => ({ invoke: vi.fn(), channels: [] as { onmessage: (event: NativeChange) => void }[] }));
-vi.mock("@/lib/command-error", () => ({ invokeCommand: mock.invoke }));
 vi.mock("@/lib/tools", () => ({ isTauriRuntime: () => true }));
 vi.mock("@tauri-apps/api/core", () => ({
+  invoke: mock.invoke,
   Channel: class {
     onmessage = (_event: NativeChange) => {};
     constructor() {
@@ -61,7 +61,7 @@ it("refreshes on ready and changes, releases hidden subscriptions and resubscrib
     document.dispatchEvent(new Event("visibilitychange"));
   });
   expect(view.result.current.ready).toBe(false);
-  expect(mock.invoke).toHaveBeenCalledWith("native_watch_unsubscribe", { subscription: 7 });
+  expect(mock.invoke).toHaveBeenCalledWith("native_watch_unsubscribe", { subscription: 7 }, undefined);
   emit("changed");
   expect(changed).toHaveBeenCalledTimes(2);
   act(() => {
@@ -86,7 +86,7 @@ it("falls back on failure, coalesces retry timers and cancels retry on unmount",
     await vi.advanceTimersByTimeAsync(30_000);
   });
   expect(mock.channels).toHaveLength(2);
-  expect(mock.invoke).toHaveBeenCalledWith("native_watch_unsubscribe", { subscription: 7 });
+  expect(mock.invoke).toHaveBeenCalledWith("native_watch_unsubscribe", { subscription: 7 }, undefined);
   emit("unavailable");
   view.unmount();
   await vi.advanceTimersByTimeAsync(60_000);
@@ -107,5 +107,5 @@ it("releases a late subscription result after unmount", async () => {
   await act(async () => {
     resolve(42);
   });
-  expect(mock.invoke).toHaveBeenCalledWith("native_watch_unsubscribe", { subscription: 42 });
+  expect(mock.invoke).toHaveBeenCalledWith("native_watch_unsubscribe", { subscription: 42 }, undefined);
 });

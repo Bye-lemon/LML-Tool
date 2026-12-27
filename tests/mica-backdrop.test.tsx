@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MicaBackdrop } from "@/components/layout/MicaBackdrop";
 
 const state = vi.hoisted(() => ({ theme: "dark", desktop: true, apply: vi.fn() }));
-vi.mock("next-themes", () => ({ useTheme: () => ({ resolvedTheme: state.theme }) }));
+vi.mock("@/components/theme-provider", () => ({ useTheme: () => ({ resolvedTheme: state.theme }) }));
 vi.mock("@/lib/tools-constants", () => ({ isTauriRuntime: () => state.desktop }));
 vi.mock("@/lib/tauri-commands", () => ({ setWindowBackdrop: state.apply }));
 

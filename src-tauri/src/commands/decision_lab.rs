@@ -56,7 +56,7 @@ fn validate_image_assets(payload: &Value) -> Result<bool, String> {
     Ok(!assets.is_empty())
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DecisionResponse {
     status: u16,
@@ -84,6 +84,17 @@ fn validate_endpoint(endpoint: &str) -> Result<reqwest::Url, String> {
 
 #[tauri::command]
 pub async fn run_decision_experiment(
+    endpoint: String,
+    api_key: String,
+    payload: Value,
+    timeout_seconds: u64,
+    long_context: Option<bool>,
+) -> Result<DecisionResponse, crate::error::AppError> {
+    run_decision_experiment_cmd_inner(endpoint, api_key, payload, timeout_seconds, long_context)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn run_decision_experiment_cmd_inner(
     endpoint: String,
     api_key: String,
     payload: Value,
@@ -140,13 +151,10 @@ pub async fn run_decision_experiment(
     {
         return Err("请求须包含 model，以及 System One 的 state/questions 对象或 OpenAI 的 input/questions 数组".into());
     }
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(timeout_seconds))
-        .build()
-        .map_err(|_| "HTTP 客户端初始化失败")?;
+    let client = crate::http_client::no_redirect()?;
     let mut request = client
         .post(url)
+        .timeout(Duration::from_secs(timeout_seconds))
         .header("Content-Type", "application/json")
         .body(body);
     if has_images || has_box {

@@ -1,7 +1,7 @@
 //! Bounded in-memory diagnostics; never store text, audio, target IDs or credentials.
 use serde::Serialize;
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, specta::Type)]
 pub struct Timings {
     pub capture_start_ms: Option<u64>,
     pub recording_ms: Option<u64>,
@@ -11,7 +11,8 @@ pub struct Timings {
     pub release_to_delivery_ms: Option<u64>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename = "VoiceDiagnostic")]
 pub struct Diagnostic {
     pub timings: Timings,
     pub outcome: String,

@@ -12,7 +12,7 @@ pub(crate) const DEFAULT_MCP_PORT: u16 = 12806;
 pub(crate) const DEFAULT_WEBSTACK_MIRROR_URL: &str =
     "https://raw.githubusercontent.com/Bye-lemon/Navi/main/exampleSite/data/webstack.yml";
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct GeneralSettings {
     pub close_behavior: String,
     pub autostart_enabled: bool,
@@ -117,7 +117,10 @@ struct GeneralConfigRoot {
 /// UI shell fallback never starts MCP on a failed configuration/credential read.
 pub fn load_general_settings() -> GeneralSettings {
     load_general_settings_checked().unwrap_or_else(|error| {
-        eprintln!("读取通用配置失败，MCP 保持关闭: {error}");
+        crate::logging::warn(
+            "settings",
+            format!("读取通用配置失败，MCP 保持关闭: {error}"),
+        );
         GeneralSettings::default()
     })
 }

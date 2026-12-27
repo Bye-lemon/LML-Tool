@@ -1,4 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 
 export type VoiceScene = "plain" | "chat" | "document" | "code" | "terminal";
 export type VoiceDelivery = "unicode" | "ctrl_v" | "shift_insert" | "ctrl_shift_v" | "copy_only";
@@ -90,16 +91,22 @@ export interface VoiceCorrectionSuggestion {
   /** 可另行勾选加入个人词典的短术语；仅为建议。 */
   vocabulary: string | null;
 }
-export const loadVoiceSettings = () => invoke<VoiceSettings>("voice_input_settings");
-export const saveVoiceSettings = (settings: VoiceSettings) => invoke<void>("voice_input_save_settings", { settings });
-export const getVoiceStatus = () => invoke<VoiceStatus>("voice_input_status");
-export const cancelVoiceInput = () => invoke<void>("voice_input_cancel");
-export const getVoiceDevices = () => invoke<VoiceDevice[]>("voice_input_devices");
-export const getVoiceProviderStatus = () => invoke<VoiceProviderStatus>("voice_input_provider_status");
-export const listVoiceHistory = () => invoke<VoiceHistoryEntry[]>("voice_history_list");
-export const correctVoiceHistory = (id: string, finalText: string) =>
-  invoke<VoiceHistoryEntry>("voice_history_correct", { id, finalText });
-export const deleteVoiceHistory = (id: string) => invoke<void>("voice_history_delete", { id });
-export const clearVoiceHistory = () => invoke<void>("voice_history_clear");
-export const getVoiceCorrectionSuggestions = (id: string) =>
-  invoke<VoiceCorrectionSuggestion[]>("voice_history_suggestions", { id });
+export const loadVoiceSettings = (): Promise<VoiceSettings> =>
+  wrapSpecta(spectaCommands.voiceInputSettings()) as Promise<VoiceSettings>;
+export const saveVoiceSettings = (settings: VoiceSettings) =>
+  wrapSpectaVoid(spectaCommands.voiceInputSaveSettings(settings));
+export const getVoiceStatus = (): Promise<VoiceStatus> =>
+  wrapSpecta(spectaCommands.voiceInputStatus()) as Promise<VoiceStatus>;
+export const cancelVoiceInput = () => wrapSpectaVoid(spectaCommands.voiceInputCancel());
+export const getVoiceDevices = (): Promise<VoiceDevice[]> =>
+  wrapSpecta(spectaCommands.voiceInputDevices()) as Promise<VoiceDevice[]>;
+export const getVoiceProviderStatus = (): Promise<VoiceProviderStatus> =>
+  wrapSpecta(spectaCommands.voiceInputProviderStatus()) as Promise<VoiceProviderStatus>;
+export const listVoiceHistory = (): Promise<VoiceHistoryEntry[]> =>
+  wrapSpecta(spectaCommands.voiceHistoryList()) as Promise<VoiceHistoryEntry[]>;
+export const correctVoiceHistory = (id: string, finalText: string): Promise<VoiceHistoryEntry> =>
+  wrapSpecta(spectaCommands.voiceHistoryCorrect(id, finalText)) as Promise<VoiceHistoryEntry>;
+export const deleteVoiceHistory = (id: string) => wrapSpectaVoid(spectaCommands.voiceHistoryDelete(id));
+export const clearVoiceHistory = () => wrapSpectaVoid(spectaCommands.voiceHistoryClear());
+export const getVoiceCorrectionSuggestions = (id: string): Promise<VoiceCorrectionSuggestion[]> =>
+  wrapSpecta(spectaCommands.voiceHistorySuggestions(id)) as Promise<VoiceCorrectionSuggestion[]>;

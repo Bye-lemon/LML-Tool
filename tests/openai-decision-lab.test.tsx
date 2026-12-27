@@ -13,7 +13,8 @@ import {
 } from "@/lib/decision-lab";
 
 const api = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/model-toolchain-command", () => ({ invokeModelToolchain: api }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: api }));
+vi.mock("@/lib/model-toolchain-command", () => ({ requireModelToolchainDesktop: () => {} }));
 const draft = (): DecisionDraft => ({
   ...initialDecisionDraft("openai"),
   stateFields: undefined,
@@ -174,6 +175,7 @@ it("keeps tabs, keys, immutable snapshots and in-flight requests independent", a
       apiKey: "openai-secret",
       payload: buildDecisionPayload(draft()),
     }),
+    undefined,
   );
   await user.click(screen.getByRole("tab", { name: "SystemOne API" }));
   expect(screen.getByText("Noul")).toBeInTheDocument();

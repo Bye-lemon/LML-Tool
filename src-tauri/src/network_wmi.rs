@@ -21,6 +21,7 @@ struct Apartment(bool);
 impl Drop for Apartment {
     fn drop(&mut self) {
         if self.0 {
+            // SAFETY: Balances the successful `CoInitializeEx` call owned by this `Apartment`.
             unsafe { CoUninitialize() }
         }
     }
@@ -40,6 +41,7 @@ impl Object {
     pub(crate) fn value(&self, name: &str) -> Result<VARIANT, String> {
         let name = wide(name);
         let mut value = VARIANT::default();
+        // SAFETY: `name` is NUL-terminated UTF-16 and `value` is a valid out-parameter on the COM apartment thread.
         unsafe {
             self.inner
                 .Get(PCWSTR(name.as_ptr()), 0, &mut value, None, None)
@@ -64,6 +66,7 @@ impl Object {
     }
     pub(crate) fn strings(&self, name: &str) -> Result<Vec<String>, String> {
         let value = self.value(name)?;
+        // SAFETY: Inspects `value`'s discriminant before reading the matching `VARIANT` union arm and validates SAFEARRAY bounds.
         unsafe {
             let raw = &value.Anonymous.Anonymous;
             if raw.vt.0 <= 1 {
@@ -94,6 +97,7 @@ impl Object {
 }
 impl Wmi {
     pub(crate) fn connect(namespace: &str) -> Result<Self, String> {
+        // SAFETY: Initializes COM MTA for this thread (paired with `Apartment::drop` if `S_OK`), connects WMI, and sets proxy blanket.
         unsafe {
             let hr = CoInitializeEx(None, COINIT_MULTITHREADED);
             if hr.is_err() && hr != RPC_E_CHANGED_MODE {
@@ -131,6 +135,7 @@ impl Wmi {
         }
     }
     pub(crate) fn query(&self, query: &str) -> Result<Vec<Object>, String> {
+        // SAFETY: Calls WMI `ExecQuery` and iterates returned COM objects on the owning apartment thread with bounded timeouts/counts.
         unsafe {
             let rows = self
                 .services
@@ -170,6 +175,7 @@ impl Wmi {
         method: &str,
         params: &[(&str, VARIANT)],
     ) -> Result<(), String> {
+        // SAFETY: Invokes a WMI method on the owning apartment thread; all wide buffers and `VARIANT` refs stay alive for the calls.
         unsafe {
             let method_wide = wide(method);
             let mut signature = None;
@@ -255,6 +261,7 @@ fn array_variant(vt: u16, array: *mut SAFEARRAY) -> VARIANT {
     }
 }
 pub(crate) fn string_array(values: &[&str]) -> Result<VARIANT, String> {
+    // SAFETY: Allocates a 1D `VT_BSTR` SAFEARRAY wrapped in an owning `VARIANT` and fills valid indices within `values.len()`.
     unsafe {
         let array = SafeArrayCreateVector(VT_BSTR, 0, values.len() as u32);
         if array.is_null() {
@@ -269,6 +276,7 @@ pub(crate) fn string_array(values: &[&str]) -> Result<VARIANT, String> {
     }
 }
 pub(crate) fn uint16_array(values: &[u16]) -> Result<VARIANT, String> {
+    // SAFETY: Allocates a 1D `VT_I4` SAFEARRAY wrapped in an owning `VARIANT` and fills valid indices within `values.len()`.
     unsafe {
         let array = SafeArrayCreateVector(VT_I4, 0, values.len() as u32);
         if array.is_null() {

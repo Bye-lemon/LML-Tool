@@ -8,7 +8,7 @@ use std::collections::HashSet;
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_ITEMS: usize = 200;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
 struct Store {
     schema: u32,

@@ -8,7 +8,7 @@ import type {
   MaterialItem,
   MaterialLogo,
   MaterialLogoSearchRequest,
-} from "@/lib/generated/ipc-types";
+} from "@/lib/generated/specta-bindings";
 import "@/index.css";
 
 // Browser layout fixture only. No public search, file writes, or native actions.

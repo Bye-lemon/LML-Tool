@@ -272,16 +272,6 @@ pub fn read_full() -> Result<String, String> {
     toml::to_string_pretty(&val).map_err(|e| e.to_string())
 }
 
-fn tmp_path_for(path: &Path) -> PathBuf {
-    let file_name = path
-        .file_name()
-        .map(|s| s.to_os_string())
-        .unwrap_or_default();
-    let mut tmp_name = file_name;
-    tmp_name.push(format!(".{:032x}.tmp", rand::random::<u128>()));
-    path.with_file_name(tmp_name)
-}
-
 fn atomic_write_file(path: &Path, content: &str) -> Result<(), String> {
     #[cfg(test)]
     if FAIL_FILE_WRITE.swap(false, std::sync::atomic::Ordering::SeqCst) {
@@ -290,33 +280,11 @@ fn atomic_write_file(path: &Path, content: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let tmp_path = tmp_path_for(path);
-    use std::io::Write;
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&tmp_path)
-        .map_err(|e| e.to_string())?;
-    if let Err(error) = file
-        .write_all(content.as_bytes())
-        .and_then(|_| file.sync_all())
-    {
-        drop(file);
-        let _ = std::fs::remove_file(&tmp_path);
-        return Err(error.to_string());
-    }
-    drop(file);
     if !content.trim().is_empty() {
-        let written = std::fs::read_to_string(&tmp_path).map_err(|e| e.to_string())?;
-        let _: Value = toml::from_str(&written).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp_path);
-            format!("TOML 无效: {e}")
-        })?;
+        let _: Value = toml::from_str(content).map_err(|e| format!("TOML 无效: {e}"))?;
     }
-    std::fs::rename(&tmp_path, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp_path);
-        format!("写入 {} 失败: {e}", path.display())
-    })
+    crate::atomic_file::write(path, content.as_bytes())
+        .map_err(|e| format!("写入 {} 失败: {e}", path.display()))
 }
 
 pub fn write_full(content: &str) -> Result<(), String> {

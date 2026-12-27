@@ -20,54 +20,59 @@ type TabsProps = Omit<React.ComponentProps<typeof UITabs>, "value" | "defaultVal
   /** Radix naming kept for callers; renders the child element as the root. */
   asChild?: boolean;
   children?: React.ReactNode;
+  ref?: React.Ref<HTMLDivElement>;
 };
 
-const Tabs = React.forwardRef<HTMLDivElement, TabsProps>(
-  ({ activationMode, activation, controller, onValueChange, asChild, children, ...props }, ref) => {
-    const [internalController] = React.useState(() => createTabsController());
-    const activeController = controller ?? internalController;
-    const child = asChild && React.isValidElement<{ children?: React.ReactNode }>(children) ? children : null;
-    return (
-      <TabsControllerContext.Provider value={activeController}>
-        <UITabs
-          ref={ref}
-          controller={activeController}
-          activation={activation ?? activationMode}
-          onValueChange={
-            onValueChange
-              ? (value) => {
-                  if (value !== null) onValueChange(value);
-                }
-              : undefined
-          }
-          {...(child ? { render: child } : {})}
-          {...props}
-        >
-          {child ? child.props.children : children}
-        </UITabs>
-      </TabsControllerContext.Provider>
-    );
-  },
-);
-Tabs.displayName = "Tabs";
+function Tabs({ activationMode, activation, controller, onValueChange, asChild, children, ref, ...props }: TabsProps) {
+  const [internalController] = React.useState(() => createTabsController());
+  const activeController = controller ?? internalController;
+  const child = asChild && React.isValidElement<{ children?: React.ReactNode }>(children) ? children : null;
+  return (
+    <TabsControllerContext.Provider value={activeController}>
+      <UITabs
+        ref={ref}
+        controller={activeController}
+        activation={activation ?? activationMode}
+        onValueChange={
+          onValueChange
+            ? (value) => {
+                if (value !== null) onValueChange(value);
+              }
+            : undefined
+        }
+        {...(child ? { render: child } : {})}
+        {...props}
+      >
+        {child ? child.props.children : children}
+      </UITabs>
+    </TabsControllerContext.Provider>
+  );
+}
 
-type TabsListProps = Omit<React.ComponentProps<typeof UITabsList>, "className"> & { className?: string };
+type TabsListProps = Omit<React.ComponentProps<typeof UITabsList>, "className"> & {
+  className?: string;
+  ref?: React.Ref<HTMLDivElement>;
+};
 
-const TabsList = React.forwardRef<HTMLDivElement, TabsListProps>(({ className, ...props }, ref) => (
-  <UITabsList
-    ref={ref}
-    className={cn(
-      "text-muted-foreground bg-muted inline-flex h-auto min-h-10 max-w-full shrink-0 flex-wrap items-center justify-start gap-0.5 self-start rounded-md p-1",
-      className,
-    )}
-    {...props}
-  />
-));
-TabsList.displayName = "TabsList";
+function TabsList({ className, ref, ...props }: TabsListProps) {
+  return (
+    <UITabsList
+      ref={ref}
+      className={cn(
+        "text-muted-foreground bg-muted inline-flex h-auto min-h-10 max-w-full shrink-0 flex-wrap items-center justify-start gap-0.5 self-start rounded-md p-1",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
 
-type TabsTriggerProps = Omit<React.ComponentProps<typeof UITabsTab>, "className" | "render"> & { className?: string };
+type TabsTriggerProps = Omit<React.ComponentProps<typeof UITabsTab>, "className" | "render"> & {
+  className?: string;
+  ref?: React.Ref<HTMLButtonElement>;
+};
 
-const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(({ className, value, ...props }, ref) => {
+function TabsTrigger({ className, value, ref, ...props }: TabsTriggerProps) {
   const controller = React.useContext(TabsControllerContext);
   return (
     <UITabsTab
@@ -99,27 +104,28 @@ const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(({ cla
       )}
     />
   );
-});
-TabsTrigger.displayName = "TabsTrigger";
+}
 
 type TabsContentProps = Omit<React.ComponentProps<typeof UITabsPanel>, "className" | "value"> & {
   className?: string;
   value: string;
   /** Radix naming kept for callers; keeps the panel mounted while unselected. */
   forceMount?: boolean;
+  ref?: React.Ref<HTMLDivElement>;
 };
 
-const TabsContent = React.forwardRef<HTMLDivElement, TabsContentProps>(({ className, forceMount, ...props }, ref) => (
-  <UITabsPanel
-    ref={ref}
-    keepMounted={forceMount}
-    className={cn(
-      "data-selected:animate-fade-in focus-windows mt-4 min-w-0 focus-visible:outline-none motion-reduce:data-selected:animate-none",
-      className,
-    )}
-    {...props}
-  />
-));
-TabsContent.displayName = "TabsContent";
+function TabsContent({ className, forceMount, ref, ...props }: TabsContentProps) {
+  return (
+    <UITabsPanel
+      ref={ref}
+      keepMounted={forceMount}
+      className={cn(
+        "data-selected:animate-fade-in focus-windows mt-4 min-w-0 focus-visible:outline-none motion-reduce:data-selected:animate-none",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
 
 export { Tabs, TabsList, TabsTrigger, TabsContent };

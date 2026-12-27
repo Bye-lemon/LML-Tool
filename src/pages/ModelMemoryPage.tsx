@@ -13,6 +13,7 @@ import { DrawerArt } from "@/components/layout/state-art";
 import { MemoryExplainPanel } from "@/components/memory/MemoryExplainPanel";
 import { MemoryNumberField } from "@/components/memory/MemoryNumberField";
 import { MemoryResult } from "@/components/memory/MemoryResult";
+import { scheduleDebounced } from "@/lib/pacing";
 import { formatError } from "@/lib/feedback";
 import { STATE_COPY } from "@/lib/state-copy";
 import { toast } from "@/lib/toast";
@@ -158,10 +159,9 @@ export default function ModelMemoryPage() {
     if (signature === resultSignature) return;
     const ready = mode === "remote" ? /^[^/\s]+\/[^/\s]+$/.test(repository.trim()) : localPath.trim().length > 2;
     if (!ready) return;
-    const timer = window.setTimeout(() => {
+    return scheduleDebounced(() => {
       void latestRun.current(true);
     }, 120);
-    return () => window.clearTimeout(timer);
   }, [signature, resultSignature, result, mode, repository, localPath]);
 
   const sweepKey = [

@@ -1,4 +1,4 @@
-import { listen } from "@tauri-apps/api/event";
+import { listenSafe } from "@/lib/tauri-events";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bookmark, ExternalLink, Globe2, RefreshCw } from "@/components/ui/fluent-icons";
 import { Link } from "react-router-dom";
@@ -339,19 +339,11 @@ export default function NavPage() {
     setRefreshWebstackMirrorView(() => {
       void refetchMirror();
     });
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void listen("webstack-mirror-updated", () => {
+    const stop = listenSafe("webstack-mirror-updated", () => {
       void refetchMirror();
-    })
-      .then((stop) => {
-        if (disposed) stop();
-        else unlisten = stop;
-      })
-      .catch(() => {});
+    });
     return () => {
-      disposed = true;
-      unlisten?.();
+      stop();
       setRefreshWebstackMirrorView(null);
     };
   }, [refetchMirror]);

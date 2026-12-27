@@ -1,24 +1,25 @@
 import { Channel } from "@tauri-apps/api/core";
-import { invokeCommand } from "@/lib/command-error";
-import type { ActivitySnapshot, TaskDiagnosticsStatus, TaskResourceReport } from "@/lib/generated/ipc-types";
+import type { ActivitySnapshot_Serialize as ActivitySnapshot } from "@/lib/generated/specta-bindings";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 
 export function getTaskResourceReport() {
-  return invokeCommand<TaskResourceReport>("task_resource_report");
+  return wrapSpecta(spectaCommands.taskResourceReport());
 }
 export function getTaskDiagnosticsStatus() {
-  return invokeCommand<TaskDiagnosticsStatus>("task_diagnostics_status");
+  return wrapSpecta(spectaCommands.taskDiagnosticsStatus());
 }
 export function subscribeActivities(onUpdate: (activities: ActivitySnapshot[]) => void) {
   const channel = new Channel<ActivitySnapshot[]>();
   channel.onmessage = onUpdate;
-  return invokeCommand<number>("activity_subscribe", { onUpdate: channel });
+  return wrapSpecta(spectaCommands.activitySubscribe(channel));
 }
 export function unsubscribeActivities(subscription: number) {
-  return invokeCommand<void>("activity_unsubscribe", { subscription });
+  return wrapSpecta(spectaCommands.activityUnsubscribe(subscription));
 }
 export function listActivities() {
-  return invokeCommand<ActivitySnapshot[]>("activity_list");
+  return wrapSpecta(spectaCommands.activityList());
 }
 export function cancelActivity(id: string) {
-  return invokeCommand<void>("activity_cancel", { id });
+  return wrapSpectaVoid(spectaCommands.activityCancel(id));
 }

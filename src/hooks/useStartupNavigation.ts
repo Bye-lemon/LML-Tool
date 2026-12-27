@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { listen } from "@tauri-apps/api/event";
+import { listenSafe } from "@/lib/tauri-events";
 import { consumeStartupNavigation, consumeStartupOpenUrl, openUrl } from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
 
@@ -23,18 +23,17 @@ export function useStartupNavigation() {
         // ignore
       }
     };
-    const unlisten = listen("single-instance", () => {
-      void consume();
-    });
-    void unlisten
-      .then(() => {
-        if (!disposed) return consume();
-      })
-      .catch(() => {});
+    const stop = listenSafe(
+      "single-instance",
+      () => {
+        void consume();
+      },
+      { onReady: consume },
+    );
 
     return () => {
       disposed = true;
-      void unlisten.then((fn) => fn());
+      stop();
     };
   }, [navigate]);
 }

@@ -2,7 +2,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { encodeEmbeddingBatch } from "@/lib/nlp-embedding-batch";
 import { acquireEmbeddingLease, unloadEmbeddingSession, refreshEmbeddingCache } from "@/lib/nlp-embedding-models";
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke, isTauri: () => true }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: mocks.invoke,
+  isTauri: () => true,
+  Channel: class {
+    onmessage?: unknown;
+  },
+}));
 class TestWorker {
   static instances: TestWorker[] = [];
   onmessage: ((event: MessageEvent) => void) | null = null;
@@ -55,13 +61,17 @@ it("encodes batches with offline shared model files and keeps the successful mod
   await vi.waitFor(() =>
     expect(worker.postMessage).toHaveBeenCalledWith({ type: "file-result", id: 1, buffer }, [buffer]),
   );
-  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_file", {
-    job: 7,
-    model: "model",
-    source: "hf-mirror",
-    file: "config.json",
-    offline: true,
-  });
+  expect(mocks.invoke).toHaveBeenCalledWith(
+    "nlp_embedding_file",
+    expect.objectContaining({
+      job: 7,
+      model: "model",
+      source: "hf-mirror",
+      file: "config.json",
+      offline: true,
+    }),
+    undefined,
+  );
   worker.emit({ type: "encoded", units: [], revision: "revision", inferenceMs: 1 });
   await expect(task).resolves.toMatchObject({ revision: "revision" });
   expect(worker.terminate).not.toHaveBeenCalled();
@@ -78,7 +88,7 @@ it("cancels a running worker and does not accept late results", async () => {
   TestWorker.instances[0].emit({ type: "encoded", units: [], revision: "late", inferenceMs: 1 });
   await rejected;
   expect(TestWorker.instances[0].terminate).toHaveBeenCalledOnce();
-  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_cancel", { job: 7 });
+  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_cancel", { job: 7 }, undefined);
   const release = acquireEmbeddingLease("after cancel");
   release();
 });

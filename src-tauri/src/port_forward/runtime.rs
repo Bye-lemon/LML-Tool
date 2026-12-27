@@ -23,7 +23,7 @@ const LOG_CAPACITY: usize = 200;
 const MONITOR_TICK: Duration = Duration::from_millis(300);
 const REMOTE_READY_AFTER: Duration = Duration::from_millis(1500);
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TunnelDto {
     pub id: String,

@@ -1,6 +1,12 @@
-import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import { Channel, isTauri } from "@tauri-apps/api/core";
 import { createStore, useSelector } from "@tanstack/react-store";
 import type { EmbeddingModel, EmbeddingTimings } from "./nlp-embedding";
+import {
+  commands as spectaCommands,
+  type EmbeddingDownload_Serialize,
+  type Value,
+} from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 
 type SessionState = { model: string | null; loadedAt: number | null; busy: boolean; idleExpiresAt: number | null };
 const sessionStore = createStore<SessionState>({ model: null, loadedAt: null, busy: false, idleExpiresAt: null });
@@ -28,7 +34,7 @@ export function invalidateEmbeddingSession(model?: string) {
 }
 function destroy() {
   if (nativeSession) {
-    void invoke("nlp_embedding_native_release", { session: nativeSession }).catch(() => {});
+    void wrapSpectaVoid(spectaCommands.nlpEmbeddingNativeRelease(nativeSession)).catch(() => {});
     nativeSession = undefined;
   }
   sessionEpoch++;
@@ -69,7 +75,7 @@ export async function runEmbeddingSession<T extends { inferenceMs: number; timin
     if (job === null) return;
     const activeJob = job;
     job = null;
-    await invoke("nlp_embedding_cancel", { job: activeJob }).catch(() => {});
+    await wrapSpecta(spectaCommands.nlpEmbeddingCancel(activeJob)).catch(() => {});
   };
   const epoch = ++sessionEpoch;
   publish({ ...sessionStore.get(), model, busy: true, idleExpiresAt: null });
@@ -79,27 +85,35 @@ export async function runEmbeddingSession<T extends { inferenceMs: number; timin
   };
   signal.addEventListener("abort", abortPending, { once: true });
   try {
-    if (native) job = await invoke<number>("nlp_embedding_begin");
+    if (native) job = await wrapSpecta(spectaCommands.nlpEmbeddingBegin());
     signal.throwIfAborted();
     if (descriptor && "backend" in descriptor.protocol) {
       if (!native) throw new Error("该模型需要 Windows 桌面应用的本机推理环境。");
-      const onProgress = new Channel<Parameters<typeof options.progress>[0]>();
+      const onProgress = new Channel<Value>();
       onProgress.onmessage = (value) => {
-        if (!signal.aborted && epoch === sessionEpoch) options.progress(value);
+        if (!signal.aborted && epoch === sessionEpoch)
+          options.progress(value as Parameters<typeof options.progress>[0]);
       };
-      const result = await invoke<T & { runtimeSession?: string }>(
-        options.nativeCollection ? "nlp_embedding_native_create_collection" : "nlp_embedding_native_infer",
-        {
-          job,
-          model,
-          message: options.message,
-          onProgress,
-          ...options.nativeCollection,
-        },
-      );
+      const result = (await (options.nativeCollection
+        ? wrapSpecta(
+            spectaCommands.nlpEmbeddingNativeCreateCollection(
+              job ?? 0,
+              model,
+              options.message as Value,
+              options.nativeCollection.name,
+              options.nativeCollection.source,
+              options.nativeCollection.rows as Value[],
+              onProgress,
+            ),
+          )
+        : wrapSpecta(
+            spectaCommands.nlpEmbeddingNativeInfer(job ?? 0, model, options.message as Value, onProgress),
+          ))) as T & {
+        runtimeSession?: string;
+      };
       if (!options.nativeCollection && signal.aborted) {
         if (result.runtimeSession)
-          await invoke("nlp_embedding_native_release", { session: result.runtimeSession }).catch(() => {});
+          await wrapSpectaVoid(spectaCommands.nlpEmbeddingNativeRelease(result.runtimeSession)).catch(() => {});
         signal.throwIfAborted();
       }
       const cacheMs = options.cacheMs ?? 0;
@@ -152,15 +166,15 @@ export async function runEmbeddingSession<T extends { inferenceMs: number; timin
             finish(new Error("模型文件请求与当前任务不一致。"));
             return;
           }
-          void invoke<ArrayBuffer>("nlp_embedding_file", {
-            job,
-            model,
-            source: options.source,
-            file: message.file,
-            offline: true,
-          })
+          const noopProgress = new Channel<EmbeddingDownload_Serialize>();
+          noopProgress.onmessage = () => {};
+          void wrapSpecta(
+            spectaCommands.nlpEmbeddingFile(job ?? 0, model, options.source, message.file, true, noopProgress),
+          )
             .then((buffer) => {
-              if (!settled) activeWorker.postMessage({ type: "file-result", id: message.id, buffer }, [buffer]);
+              const arrayBuffer = buffer as ArrayBuffer;
+              if (!settled)
+                activeWorker.postMessage({ type: "file-result", id: message.id, buffer: arrayBuffer }, [arrayBuffer]);
             })
             .catch((error) => {
               if (!settled) activeWorker.postMessage({ type: "file-result", id: message.id, error: String(error) });

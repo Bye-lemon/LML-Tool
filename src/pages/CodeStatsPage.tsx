@@ -7,7 +7,7 @@ import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { SlotArt } from "@/components/layout/state-art";
 import { StaggerList } from "@/components/layout/motion";
-import { CodeStatsCharts } from "@/components/code-stats/CodeStatsCharts";
+import { TanStackCodeStatsCharts } from "@/components/code-stats/TanStackCodeStatsCharts";
 import { CodeStatsTable } from "@/components/code-stats/CodeStatsTable";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -346,7 +346,7 @@ export default function CodeStatsPage() {
             </StaggerList>
             {report.totals.files > 0 ? (
               <>
-                <CodeStatsCharts report={report} language={language} onLanguageChange={setLanguage} />
+                <TanStackCodeStatsCharts report={report} language={language} onLanguageChange={setLanguage} />
                 <CodeStatsTable
                   key={report.scannedAt}
                   report={report}

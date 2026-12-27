@@ -169,16 +169,17 @@ fn export_rejects_duplicate_ids_old_licenses_and_changed_records() {
 #[test]
 fn credentials_are_validated_stored_privately_and_removed() {
     let _serial = crate::secrets::TEST_SERIAL.lock().unwrap();
-    materials_images_remove_access_key().unwrap();
+    let cache = Mutex::new(Cache::new());
+    remove_access_key_inner(&cache).unwrap();
     assert!(!materials_images_source_status().unwrap());
     assert!(access_key().unwrap_err().contains("尚未配置"));
-    assert!(materials_images_set_access_key("bad key".into()).is_err());
+    assert!(set_access_key_inner(&cache, "bad key".into()).is_err());
     assert!(!materials_images_source_status().unwrap());
     let key = "test_access_key_123456789";
-    materials_images_set_access_key(format!(" {key} ")).unwrap();
+    set_access_key_inner(&cache, format!(" {key} ")).unwrap();
     assert!(materials_images_source_status().unwrap());
     assert_eq!(access_key().unwrap(), key);
-    materials_images_remove_access_key().unwrap();
+    remove_access_key_inner(&cache).unwrap();
     assert!(!materials_images_source_status().unwrap());
 }
 
@@ -278,9 +279,12 @@ fn online_unsplash_search_and_archive() {
     tokio::runtime::Runtime::new().unwrap().block_on(async {
         let key = std::env::var("LML_UNSPLASH_ACCESS_KEY")
             .expect("Set LML_UNSPLASH_ACCESS_KEY to run live acceptance");
-        materials_images_set_access_key(key).unwrap();
+        let cache = Mutex::new(Cache::new());
+        set_access_key_inner(&cache, key).unwrap();
         let name = format!("image-online-{}", chrono::Utc::now().timestamp_millis());
-        let result = materials_images_search(name.clone(), request())
+        let (_job, cancel) = reserve(&name).unwrap();
+        let activity = begin_transfer("图片素材", cancel_hook(&cancel));
+        let result = search_images(&cache, request(), cancel.clone(), &activity)
             .await
             .unwrap();
         let item = result
@@ -312,7 +316,7 @@ fn online_unsplash_search_and_archive() {
         assert_eq!(manifest["items"][0]["sourceRecord"]["id"], item.id);
         drop(zip);
         std::fs::remove_file(target).unwrap();
-        materials_images_remove_access_key().unwrap();
+        remove_access_key_inner(&cache).unwrap();
     });
 }
 

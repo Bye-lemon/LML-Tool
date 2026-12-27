@@ -1,9 +1,10 @@
 import { createStore, useSelector } from "@tanstack/react-store";
-import { invoke } from "@tauri-apps/api/core";
 import { setDesktopTask } from "@/lib/desktop-tasks";
 import { showSystemNotification } from "@/lib/system-notification";
 import type { DatasetRecord, DatasetManifest } from "./nlp-dataset";
 import type { BenchmarkProgress, BenchmarkReport, BenchmarkRequest } from "@/types/nlp";
+import { commands as spectaCommands, type Value } from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 
 export interface BenchmarkOptions {
   special: boolean;
@@ -45,7 +46,7 @@ export async function refreshTokenizerBenchmark() {
   if (polling) return;
   polling = true;
   try {
-    const progress = await invoke<BenchmarkProgress | null>("nlp_benchmark_status");
+    const progress = (await wrapSpecta(spectaCommands.nlpBenchmarkStatus())) as BenchmarkProgress | null;
     if (!progress) return;
     const busy = progress.phase === "queued" || progress.phase === "running" || progress.phase === "cancelling";
     publish({
@@ -55,7 +56,7 @@ export async function refreshTokenizerBenchmark() {
       report: benchmarkStore.get().report?.id === progress.id ? benchmarkStore.get().report : null,
     });
     if (!busy && progress.phase !== "failed" && benchmarkStore.get().report?.id !== progress.id) {
-      const report = await invoke<BenchmarkReport>("nlp_benchmark_result", { id: progress.id });
+      const report = (await wrapSpecta(spectaCommands.nlpBenchmarkResult(progress.id))) as BenchmarkReport;
       if (benchmarkStore.get().progress?.id === progress.id) publish({ report });
     }
   } catch (e) {
@@ -70,7 +71,12 @@ export async function startTokenizerBenchmark(request: BenchmarkRequest) {
   if (benchmarkStore.get().busy) return;
   publish({ busy: true, error: "", report: null, progress: null });
   try {
-    const id = await invoke<number>("nlp_benchmark_start", { request });
+    const id = await wrapSpecta(
+      spectaCommands.nlpBenchmarkStart({
+        ...request,
+        dataset_manifest: request.dataset_manifest as unknown as Value,
+      }),
+    );
     publish({
       progress: {
         id,
@@ -90,7 +96,7 @@ export async function cancelTokenizerBenchmark() {
   const state = benchmarkStore.get();
   if (!state.progress) return;
   try {
-    await invoke("nlp_benchmark_cancel", { id: state.progress.id });
+    await wrapSpectaVoid(spectaCommands.nlpBenchmarkCancel(state.progress.id));
     await refreshTokenizerBenchmark();
   } catch (e) {
     publish({ error: String(e) });

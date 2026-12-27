@@ -8,7 +8,13 @@ import {
 } from "@/lib/nlp-embedding-models";
 import { EMBEDDING_MODELS } from "@/lib/nlp-embedding";
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke, isTauri: () => true }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: mocks.invoke,
+  isTauri: () => true,
+  Channel: class {
+    onmessage?: unknown;
+  },
+}));
 class TestWorker {
   static instances: TestWorker[] = [];
   onmessage: ((event: MessageEvent) => void) | null = null;
@@ -64,7 +70,7 @@ it("uses the native authorized folder picker and verifies imported model inferen
   const pending = importEmbeddingModel();
   await vi.waitFor(() => expect(TestWorker.instances).toHaveLength(1));
   const worker = TestWorker.instances[0];
-  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_import");
+  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_import", undefined, undefined);
   expect(worker.postMessage).toHaveBeenCalledWith(
     expect.objectContaining({
       native: true,
@@ -74,11 +80,15 @@ it("uses the native authorized folder picker and verifies imported model inferen
   );
   worker.emit({ type: "encoded", units: [], revision: descriptor.revision, inferenceMs: 1 });
   await expect(pending).resolves.toMatchObject({ ready: true });
-  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_validate", {
-    model: descriptor.id,
-    fingerprint: descriptor.fingerprint,
-    error: null,
-  });
+  expect(mocks.invoke).toHaveBeenCalledWith(
+    "nlp_embedding_validate",
+    {
+      model: descriptor.id,
+      fingerprint: descriptor.fingerprint,
+      error: null,
+    },
+    undefined,
+  );
   expect(getEmbeddingModel(descriptor.id)).toEqual(descriptor);
 });
 it("records failed ONNX validation and does not mark the imported model ready", async () => {
@@ -91,6 +101,7 @@ it("records failed ONNX validation and does not mark the imported model ready", 
   expect(mocks.invoke).toHaveBeenCalledWith(
     "nlp_embedding_validate",
     expect.objectContaining({ error: expect.stringContaining("last_hidden_state") }),
+    undefined,
   );
   expect(TestWorker.instances[0].terminate).toHaveBeenCalledOnce();
 });
@@ -102,7 +113,7 @@ it("keeps a usable model selectable when another model is unreadable and request
   const models = await refreshEmbeddingCache(true);
   expect(models.filter((model) => model.ready)).toHaveLength(1);
   expect(models[1].error).toBe("access denied");
-  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_cache_list", { verify: true });
+  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_cache_list", { verify: true }, undefined);
 });
 
 it("retries actual inference for an existing unverified model without opening the import picker", async () => {

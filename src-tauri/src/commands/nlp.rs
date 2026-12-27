@@ -75,7 +75,7 @@ fn publish_progress(force: bool) {
     }
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, specta::Type)]
 pub struct DownloadProgress {
     model: String,
     source: String,
@@ -111,7 +111,10 @@ fn progress(phase: &str, downloaded: usize, total: Option<u64>) {
 }
 
 #[tauri::command]
-pub fn nlp_download_progress() -> Result<Option<DownloadProgress>, String> {
+pub fn nlp_download_progress() -> Result<Option<DownloadProgress>, crate::error::AppError> {
+    nlp_download_progress_cmd_inner().map_err(crate::error::AppError::Internal)
+}
+fn nlp_download_progress_cmd_inner() -> Result<Option<DownloadProgress>, String> {
     Ok(PROGRESS.lock().map_err(|e| e.to_string())?.clone())
 }
 
@@ -124,7 +127,7 @@ fn source_origin(source: &str) -> Result<String, String> {
     Ok(format!("https://{host}"))
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 pub struct TokenizerInfo {
     model: String,
     algorithm: String,
@@ -213,8 +216,16 @@ fn remember(id: String, tokenizer: Tokenizer) -> Result<(), String> {
 pub async fn nlp_load_tokenizer(
     model: String,
     source: String,
-    webview: tauri::Webview,
-    on_progress: Option<tauri::ipc::JavaScriptChannelId>,
+    on_progress: tauri::ipc::Channel<DownloadProgress>,
+) -> Result<TokenizerInfo, crate::error::AppError> {
+    nlp_load_tokenizer_cmd_inner(model, source, on_progress)
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn nlp_load_tokenizer_cmd_inner(
+    model: String,
+    source: String,
+    on_progress: tauri::ipc::Channel<DownloadProgress>,
 ) -> Result<TokenizerInfo, String> {
     let _operation = TOKENIZER_OPERATION
         .try_lock()
@@ -239,7 +250,7 @@ pub async fn nlp_load_tokenizer(
         });
     }
     *PROGRESS_CHANNEL.lock().map_err(|e| e.to_string())? = Some(
-        crate::progress_channel::ProgressChannel::new(on_progress.map(|id| id.channel_on(webview))),
+        crate::progress_channel::ProgressChannel::new(Some(on_progress)),
     );
     TOKENIZER_CANCEL.store(false, Ordering::Release);
     if let Ok(mut last) = ACTIVITY_DETAIL.lock() {
@@ -425,25 +436,33 @@ async fn load_tokenizer_file(id: String, origin: String) -> Result<TokenizerInfo
     .await??;
     info.repository = repository;
 
-    if !path.exists() {
+    let write_path = path.clone();
+    let write_bytes = if !path.exists() {
         progress("saving", bytes.len(), Some(bytes.len() as u64));
-        let dir = path.parent().ok_or("无效缓存目录")?;
+        Some(bytes)
+    } else {
+        None
+    };
+    let info_bytes = serde_json::to_vec(&info).map_err(|e| e.to_string())?;
+    crate::blocking::run(move || -> Result<(), String> {
+        let dir = write_path.parent().ok_or("无效缓存目录")?;
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        let temp = dir.join("tokenizer.part");
-        std::fs::write(&temp, &bytes).map_err(|e| e.to_string())?;
-        std::fs::rename(&temp, &path).map_err(|e| e.to_string())?;
-    }
-    std::fs::write(
-        path.with_file_name("info.json"),
-        serde_json::to_vec(&info).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
+        if let Some(bytes) = write_bytes {
+            crate::atomic_file::write(&write_path, &bytes)?;
+        }
+        crate::atomic_file::write(&write_path.with_file_name("info.json"), &info_bytes)?;
+        Ok(())
+    })
+    .await??;
     remember(id, tokenizer)?;
     Ok(info)
 }
 
 #[tauri::command]
-pub fn nlp_list_tokenizers() -> Result<Vec<TokenizerInfo>, String> {
+pub fn nlp_list_tokenizers() -> Result<Vec<TokenizerInfo>, crate::error::AppError> {
+    nlp_list_tokenizers_cmd_inner().map_err(crate::error::AppError::Internal)
+}
+fn nlp_list_tokenizers_cmd_inner() -> Result<Vec<TokenizerInfo>, String> {
     let dir = super::nlp_cache::cache_root()?;
     if !dir.exists() {
         return Ok(vec![]);
@@ -464,7 +483,7 @@ pub fn nlp_list_tokenizers() -> Result<Vec<TokenizerInfo>, String> {
     Ok(result)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 pub struct TokenPiece {
     id: u32,
     token: String,
@@ -472,7 +491,7 @@ pub struct TokenPiece {
     end: usize,
     special: bool,
 }
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 pub struct TokenResult {
     tokens: Vec<TokenPiece>,
     decoded: String,
@@ -517,7 +536,20 @@ fn encode(tokenizer: &Tokenizer, text: &str, special: bool) -> Result<TokenResul
 }
 
 #[tauri::command]
-pub async fn nlp_encode(model: String, text: String, special: bool) -> Result<TokenResult, String> {
+pub async fn nlp_encode(
+    model: String,
+    text: String,
+    special: bool,
+) -> Result<TokenResult, crate::error::AppError> {
+    nlp_encode_cmd_inner(model, text, special)
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn nlp_encode_cmd_inner(
+    model: String,
+    text: String,
+    special: bool,
+) -> Result<TokenResult, String> {
     if text.len() > 64 * 1024 {
         return Err("输入超过 64 KiB，请缩短文本".into());
     }

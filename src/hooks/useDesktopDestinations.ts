@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
-import { invoke } from "@tauri-apps/api/core";
+import { scheduleDebounced } from "@/lib/pacing";
+import { syncDesktopDestinations } from "@/lib/tauri-commands";
 import { getPinnedToolIds, getRecentTools, recordToolVisit, PINNED_TOOLS_CHANGED } from "@/lib/toolbox-storage";
 import { pathFromToolId, toolIdFromPath } from "@/lib/routes";
 import { isTauriRuntime, TOOLS } from "@/lib/tools";
@@ -17,17 +18,17 @@ export function useDesktopDestinations() {
         .filter((tool) => !!tool)
         .slice(0, 6)
         .map((tool) => ({ label: tool.label, route: pathFromToolId(tool.id) }));
-      void invoke("sync_desktop_destinations", { entries }).catch(() => {});
+      void syncDesktopDestinations(entries).catch(() => {});
     };
-    let timer: ReturnType<typeof setTimeout>;
+    let cancelPending: (() => void) | null = null;
     const schedule = () => {
-      clearTimeout(timer);
-      timer = setTimeout(sync, 1000);
+      cancelPending?.();
+      cancelPending = scheduleDebounced(sync, 1000);
     };
     schedule();
     window.addEventListener(PINNED_TOOLS_CHANGED, schedule);
     return () => {
-      clearTimeout(timer);
+      cancelPending?.();
       window.removeEventListener(PINNED_TOOLS_CHANGED, schedule);
     };
   }, [pathname]);

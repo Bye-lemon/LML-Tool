@@ -117,7 +117,7 @@ export function GhProxyRepoInspector({
 
   const repoQuery = useQuery({
     queryKey: ["gh-proxy", "repo", target.owner, target.repo, target.tag ?? "", Boolean(target.isLatest)],
-    queryFn: () => inspectGithubRepo(target),
+    queryFn: ({ signal }) => inspectGithubRepo(target, { signal }),
     staleTime: 2 * 60_000,
     retry: false,
   });
@@ -144,14 +144,17 @@ export function GhProxyRepoInspector({
       selectedReadmePath ?? "",
       readmeProxyDomain,
     ],
-    queryFn: () =>
-      inspectGithubReadme({
-        owner: target.owner,
-        repo: target.repo,
-        branch: activeBranch,
-        path: selectedReadmePath,
-        proxyDomain: readmeProxyDomain,
-      }),
+    queryFn: ({ signal }) =>
+      inspectGithubReadme(
+        {
+          owner: target.owner,
+          repo: target.repo,
+          branch: activeBranch,
+          path: selectedReadmePath,
+          proxyDomain: readmeProxyDomain,
+        },
+        { signal },
+      ),
     enabled: activeTab === "readme" && Boolean(data?.repoExists),
     staleTime: 2 * 60_000,
     retry: false,

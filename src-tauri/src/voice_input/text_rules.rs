@@ -1,7 +1,7 @@
 //! Deterministic output rules. Replacement output is never fed back into matching.
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct Replacement {
     pub from: String,
     pub to: String,

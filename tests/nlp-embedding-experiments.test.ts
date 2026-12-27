@@ -43,6 +43,7 @@ it("does not overwrite unreadable records and allows a successful retry", async 
     expect.objectContaining({
       value: expect.objectContaining({ draft: expect.objectContaining({ name: "当前编辑" }) }),
     }),
+    undefined,
   );
 });
 it("persists full-candidate hub statistics without duplicating source text", async () => {

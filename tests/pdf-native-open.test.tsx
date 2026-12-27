@@ -211,14 +211,14 @@ it("keeps the newest Explorer-opened PDF when an earlier disk read finishes late
   });
   const view = render(<PdfViewerPage />);
   await waitFor(() =>
-    expect(native.invoke).toHaveBeenCalledWith("read_pdf_binary", { path: "C:\\files\\earlier.pdf" }),
+    expect(native.invoke).toHaveBeenCalledWith("read_pdf_binary", { path: "C:\\files\\earlier.pdf" }, undefined),
   );
   act(() => window.dispatchEvent(new Event("lml-open-pdf-pending")));
   await screen.findByText("1 / 2");
   await act(async () => finishEarlier(binary("earlier")));
   expect(native.getDocument).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "在文件夹中显示" }));
-  expect(native.invoke).toHaveBeenLastCalledWith("reveal_in_explorer", { path: "C:\\files\\latest.pdf" });
+  expect(native.invoke).toHaveBeenLastCalledWith("reveal_in_explorer", { path: "C:\\files\\latest.pdf" }, undefined);
   expect(native.alert).not.toHaveBeenCalled();
   view.unmount();
   expect(latestTask.destroy).toHaveBeenCalledOnce();
@@ -294,7 +294,7 @@ it("cancelling the authorized PDF picker neither reads a file nor opens a second
   native.invoke.mockResolvedValue(null);
   render(<PdfViewerPage />);
   fireEvent.click(screen.getByRole("button", { name: "选择 PDF" }));
-  await waitFor(() => expect(native.invoke).toHaveBeenCalledWith("pick_pdf_file"));
+  await waitFor(() => expect(native.invoke).toHaveBeenCalledWith("pick_pdf_file", undefined, undefined));
   expect(native.open).not.toHaveBeenCalled();
   expect(native.invoke.mock.calls.some(([command]) => command === "read_pdf_binary")).toBe(false);
 });

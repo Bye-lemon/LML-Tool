@@ -1,5 +1,9 @@
 import { downloadBlob } from "@/lib/browser-download";
-import type { WorkbenchOperation, WorkbenchSource, WorkbenchTool } from "@/lib/generated/ipc-types";
+import type {
+  WorkbenchOperation,
+  WorkbenchSource_Serialize as WorkbenchSource,
+  WorkbenchTool,
+} from "@/lib/generated/specta-bindings";
 
 export const DEVELOPMENT_ECOSYSTEMS = [
   { id: "all", label: "全部" },

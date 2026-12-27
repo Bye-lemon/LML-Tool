@@ -47,6 +47,7 @@ mod windows {
     pub(in crate::ports) struct ProcessHandle(Handle);
     impl Drop for ProcessHandle {
         fn drop(&mut self) {
+            // SAFETY: `self.0` is an owned process handle closed exactly once on drop.
             unsafe {
                 CloseHandle(self.0);
             }
@@ -82,6 +83,7 @@ mod windows {
         type Handle = ProcessHandle;
         fn open(&mut self, pid: u32, force: bool) -> Result<ProcessHandle, String> {
             let handle =
+                // SAFETY: `OpenProcess` takes scalar flags/PID and non-null handles are wrapped in an owning guard.
                 unsafe { OpenProcess(0x1000 | 0x00100000 | if force { 1 } else { 0 }, 0, pid) };
             if handle.is_null() {
                 Err(error("无法打开进程，操作已阻止"))
@@ -97,6 +99,7 @@ mod windows {
             let mut name = vec![0u16; 32768];
             let mut len = name.len() as u32;
             let mut critical = 0;
+            // SAFETY: `handle.0` is a valid open process handle; output buffers match the declared sizes.
             unsafe {
                 if WaitForSingleObject(handle.0, 0) != 258 {
                     return Err("进程已退出或状态不可读取".into());
@@ -118,6 +121,7 @@ mod windows {
             super::super::scan::list_listeners()
         }
         fn end(&mut self, handle: &ProcessHandle, pid: u32, force: bool) -> Result<(), String> {
+            // SAFETY: `handle.0` is a valid open process handle; `closing` outlives the synchronous `EnumWindows` call.
             unsafe {
                 if force {
                     if TerminateProcess(handle.0, 1) == 0 {

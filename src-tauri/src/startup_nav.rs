@@ -88,14 +88,14 @@ pub fn apply_runtime_args(args: &[String]) {
 #[tauri::command]
 pub fn consume_startup_pdf(
     allow: tauri::State<'_, crate::PdfPickAllowlist>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, crate::error::AppError> {
     let pending = state()
         .lock()
-        .map_err(|e| e.to_string())?
+        .map_err(|e| crate::error::AppError::Internal(e.to_string()))?
         .pending_pdf
         .take();
     if let Some(path) = &pending {
-        crate::commands::grant_startup_pdf(path, &allow)?;
+        crate::commands::grant_startup_pdf(path, &allow).map_err(crate::error::AppError::Io)?;
     }
     Ok(pending)
 }

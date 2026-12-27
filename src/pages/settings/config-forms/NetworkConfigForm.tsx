@@ -5,7 +5,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { FormTextField } from "@/components/ui/form-text-field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Copy, Trash2 } from "@/components/ui/fluent-icons";
-import { forwardRef, useState } from "react";
+import { useState } from "react";
 
 import {
   ConfigDetailHeader,
@@ -15,7 +15,7 @@ import {
 } from "./ConfigWorkbenchShell";
 import { networkFormSchema, type NetworkFormValues } from "./schemas";
 import { nextUniqueId, parseNetworkFormData, serializeNetworkForm } from "./serialize";
-import type { ConfigFormHandle, ConfigFormProps } from "./types";
+import type { ConfigFormProps } from "./types";
 import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 
 function defaultNetworkProfiles(data: Record<string, unknown>) {
@@ -38,10 +38,7 @@ function defaultNetworkProfiles(data: Record<string, unknown>) {
   ];
 }
 
-export const NetworkConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(function NetworkConfigForm(
-  { initialData, onDirtyChange },
-  ref,
-) {
+export function NetworkConfigForm({ initialData, onDirtyChange, ref }: ConfigFormProps) {
   const { form, reset } = useValidatedForm<NetworkFormValues>({
     schema: networkFormSchema,
     defaultValues: { profiles: defaultNetworkProfiles(initialData) },
@@ -301,4 +298,4 @@ export const NetworkConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(f
       />
     </Form>
   );
-});
+}

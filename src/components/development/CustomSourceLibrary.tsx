@@ -19,7 +19,7 @@ import { DrawerArt } from "@/components/layout/state-art";
 import { STATE_COPY } from "@/lib/state-copy";
 import { developmentKeys } from "@/hooks/useDevelopmentWorkbench";
 import * as api from "@/lib/development-workbench-api";
-import type { WorkbenchCustomSource } from "@/lib/generated/ipc-types";
+import type { WorkbenchCustomSource } from "@/lib/generated/specta-bindings";
 
 export function CustomSourceLibrary({
   source,

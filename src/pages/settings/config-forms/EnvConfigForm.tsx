@@ -12,13 +12,13 @@ import { SlotArt } from "@/components/layout/state-art";
 import { STATE_COPY } from "@/lib/state-copy";
 import { cn } from "@/lib/utils";
 import { Link } from "react-router-dom";
-import { forwardRef, useState } from "react";
+import { useState } from "react";
 
 import { ConfigDetailHeader, ConfigFieldGroup } from "./ConfigWorkbenchShell";
 import { envFormSchema, type EnvFormValues } from "./schemas";
 import { SecretInput } from "./SecretInput";
 import { parseEnvFormData, serializeEnvForm } from "./serialize";
-import type { ConfigFormHandle, ConfigFormProps } from "./types";
+import type { ConfigFormProps } from "./types";
 import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 
 function EnvProfileFields({
@@ -90,10 +90,7 @@ function EnvProfileFields({
   );
 }
 
-export const EnvConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(function EnvConfigForm(
-  { initialData, onDirtyChange },
-  ref,
-) {
+export function EnvConfigForm({ initialData, onDirtyChange, ref }: ConfigFormProps) {
   const { form, reset } = useValidatedForm<EnvFormValues>({
     schema: envFormSchema,
     defaultValues: { projects: parseEnvFormData(initialData) },
@@ -488,4 +485,4 @@ export const EnvConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
       </div>
     </Form>
   );
-});
+}

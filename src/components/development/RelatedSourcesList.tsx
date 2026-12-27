@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { WorkbenchListRow } from "@/components/development/WorkbenchListRow";
-import type { WorkbenchSource } from "@/lib/generated/ipc-types";
+import type { WorkbenchSource } from "@/lib/generated/specta-bindings";
 
 /** 工具详情里“与该工具生态相关的软件源”统一列表，概览与软件源分页共用。 */
 export function RelatedSourcesList({

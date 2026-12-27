@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { FormTextField } from "@/components/ui/form-text-field";
 import { Check, Copy, Trash2 } from "@/components/ui/fluent-icons";
-import { forwardRef, useState } from "react";
+import { useState } from "react";
 
 import {
   ConfigDetailHeader,
@@ -15,7 +15,7 @@ import {
 import { imageGenFormSchema, type ImageGenFormValues } from "./schemas";
 import { SecretInput } from "./SecretInput";
 import { nextUniqueId, parseImageGenFormData, serializeImageGenForm } from "./serialize";
-import type { ConfigFormHandle, ConfigFormProps } from "./types";
+import type { ConfigFormProps } from "./types";
 import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 
 function defaultImageGenServices(data: Record<string, unknown>): ImageGenFormValues {
@@ -37,10 +37,7 @@ function defaultImageGenServices(data: Record<string, unknown>): ImageGenFormVal
   };
 }
 
-export const ImageGenConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(function ImageGenConfigForm(
-  { initialData, onDirtyChange },
-  ref,
-) {
+export function ImageGenConfigForm({ initialData, onDirtyChange, ref }: ConfigFormProps) {
   const { form, reset } = useValidatedForm<ImageGenFormValues>({
     schema: imageGenFormSchema,
     defaultValues: defaultImageGenServices(initialData),
@@ -224,4 +221,4 @@ export const ImageGenConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(
       />
     </Form>
   );
-});
+}

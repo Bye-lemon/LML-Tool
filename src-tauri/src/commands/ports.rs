@@ -1,25 +1,32 @@
 use serde_json::json;
 
 use crate::audit::{audit_command_err, audit_command_ok};
+use crate::error::AppError;
 use crate::ports::{
     kill_process, list_listeners, lookup_port, KillProcessResultDto, PortListenerDto, PortLookupDto,
 };
 
 #[tauri::command]
-pub async fn list_port_listeners_cmd() -> Result<Vec<PortListenerDto>, String> {
-    crate::blocking::run(list_listeners).await?
+pub async fn list_port_listeners_cmd() -> Result<Vec<PortListenerDto>, AppError> {
+    crate::blocking::run(list_listeners)
+        .await
+        .map_err(AppError::Internal)?
+        .map_err(AppError::Internal)
 }
 
 #[tauri::command]
-pub fn lookup_port_cmd(port: u16) -> Result<PortLookupDto, String> {
-    lookup_port(port)
+pub fn lookup_port_cmd(port: u16) -> Result<PortLookupDto, AppError> {
+    lookup_port(port).map_err(AppError::InvalidInput)
 }
 
 #[tauri::command]
 pub async fn preview_kill_port_process_cmd(
     listener: PortListenerDto,
-) -> Result<crate::ports::KillProcessPreviewDto, String> {
-    crate::blocking::run(move || crate::ports::preview_kill_process(listener)).await?
+) -> Result<crate::ports::KillProcessPreviewDto, AppError> {
+    crate::blocking::run(move || crate::ports::preview_kill_process(listener))
+        .await
+        .map_err(AppError::Internal)?
+        .map_err(AppError::InvalidInput)
 }
 
 #[tauri::command]
@@ -27,8 +34,10 @@ pub async fn kill_port_process_cmd(
     pid: u32,
     force: bool,
     confirm_token: String,
-) -> Result<KillProcessResultDto, String> {
-    let res = crate::blocking::run(move || kill_process(pid, force, confirm_token)).await?;
+) -> Result<KillProcessResultDto, AppError> {
+    let res = crate::blocking::run(move || kill_process(pid, force, confirm_token))
+        .await
+        .map_err(AppError::Internal)?;
     match &res {
         Ok(dto) => audit_command_ok(
             "kill_port_process",
@@ -40,5 +49,5 @@ pub async fn kill_port_process_cmd(
             err,
         ),
     }
-    res
+    res.map_err(AppError::Conflict)
 }

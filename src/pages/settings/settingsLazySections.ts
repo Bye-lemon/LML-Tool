@@ -25,6 +25,8 @@ export function isLazySettingsSection(id: string): id is SettingsLazySectionId {
 export type SettingsLazyComponent = ComponentType<Record<string, never>>;
 
 export const LazyLlmSettings = lazy(() => import("./LlmSettings"));
+export const LazyImageGenSettings = lazy(() => import("./ImageGenSettings"));
+export const LazyVoiceServiceSettings = lazy(() => import("./VoiceServiceSettings"));
 export const LazyNavSyncSettings = lazy(() => import("./NavSyncSettings"));
 
 export const LazyAppearanceSettings = lazy(() => import("./AppearanceSettings"));

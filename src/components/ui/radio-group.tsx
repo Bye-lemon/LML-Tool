@@ -2,8 +2,15 @@ import * as React from "react";
 import { RadioGroup as UIRadioGroup, Radio, RadioIndicator } from "@ui-sdk/react/radio";
 import { cn } from "@/lib/utils";
 
-const RadioGroup = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof UIRadioGroup>>(
-  ({ className, loop = false, onKeyDown, onKeyDownCapture, ...props }, ref) => (
+function RadioGroup({
+  className,
+  loop = false,
+  onKeyDown,
+  onKeyDownCapture,
+  ref,
+  ...props
+}: React.ComponentProps<typeof UIRadioGroup>) {
+  return (
     <UIRadioGroup
       ref={ref}
       loop={loop}
@@ -37,12 +44,11 @@ const RadioGroup = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof 
       }}
       {...props}
     />
-  ),
-);
-RadioGroup.displayName = "RadioGroup";
+  );
+}
 
-const RadioGroupItem = React.forwardRef<HTMLButtonElement, React.ComponentProps<typeof Radio>>(
-  ({ className, ...props }, ref) => (
+function RadioGroupItem({ className, ref, ...props }: React.ComponentProps<typeof Radio>) {
+  return (
     <Radio
       ref={ref}
       className={cn(
@@ -56,8 +62,7 @@ const RadioGroupItem = React.forwardRef<HTMLButtonElement, React.ComponentProps<
         <span aria-hidden="true" className="size-2 rounded-full bg-current" />
       </RadioIndicator>
     </Radio>
-  ),
-);
-RadioGroupItem.displayName = "RadioGroupItem";
+  );
+}
 
 export { RadioGroup, RadioGroupItem };

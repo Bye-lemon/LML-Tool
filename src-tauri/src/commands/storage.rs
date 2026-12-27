@@ -1,9 +1,10 @@
+use crate::error::AppError;
 use crate::storage::{self, migration, scan};
 use serde::Serialize;
 use std::path::PathBuf;
 use tauri::Manager;
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 pub struct StorageReport {
     pub roots: Vec<scan::RootReport>,
     pub total_bytes: u64,
@@ -12,9 +13,9 @@ pub struct StorageReport {
 }
 
 #[tauri::command]
-pub async fn storage_report(app: tauri::AppHandle) -> Result<StorageReport, String> {
+pub async fn storage_report(app: tauri::AppHandle) -> Result<StorageReport, AppError> {
     let runtime = app.path().app_local_data_dir().ok();
-    report(runtime).await
+    report(runtime).await.map_err(AppError::Io)
 }
 
 pub async fn report(runtime: Option<PathBuf>) -> Result<StorageReport, String> {
@@ -89,46 +90,54 @@ pub async fn report(runtime: Option<PathBuf>) -> Result<StorageReport, String> {
 #[tauri::command]
 pub async fn preview_storage_migration(
     destination: String,
-) -> Result<migration::MigrationPlan, String> {
+) -> Result<migration::MigrationPlan, AppError> {
     crate::blocking::run(move || {
         migration::plan(&crate::paths::config_dir(), &PathBuf::from(destination))
     })
-    .await?
+    .await
+    .map_err(AppError::Internal)?
+    .map_err(AppError::InvalidInput)
 }
 
 #[tauri::command]
 pub async fn schedule_storage_migration(
     expected: migration::MigrationPlan,
-) -> Result<migration::MigrationState, String> {
+) -> Result<migration::MigrationState, AppError> {
     crate::blocking::run(move || {
         let _lock = storage::OPERATIONS.lock().map_err(|_| "存储操作锁异常")?;
         let control = storage::control_dir();
         std::fs::create_dir_all(&control).map_err(|e| e.to_string())?;
         migration::schedule(&control, &crate::paths::config_dir(), expected)
     })
-    .await?
+    .await
+    .map_err(AppError::Internal)?
+    .map_err(AppError::Conflict)
 }
 
 #[tauri::command]
-pub async fn cancel_storage_migration() -> Result<(), String> {
+pub async fn cancel_storage_migration() -> Result<(), AppError> {
     crate::blocking::run(|| {
         let _lock = storage::OPERATIONS.lock().map_err(|_| "存储操作锁异常")?;
         migration::cancel(&storage::control_dir())
     })
-    .await?
+    .await
+    .map_err(AppError::Internal)?
+    .map_err(AppError::Io)
 }
 
 #[tauri::command]
-pub async fn preview_storage_backup_cleanup() -> Result<migration::CleanupPlan, String> {
+pub async fn preview_storage_backup_cleanup() -> Result<migration::CleanupPlan, AppError> {
     crate::blocking::run(|| {
         let _lock = storage::OPERATIONS.lock().map_err(|_| "存储操作锁异常")?;
         migration::cleanup_plan(&storage::control_dir(), &crate::paths::config_dir())
     })
-    .await?
+    .await
+    .map_err(AppError::Internal)?
+    .map_err(AppError::Io)
 }
 
 #[tauri::command]
-pub async fn cleanup_storage_backup(expected: migration::CleanupPlan) -> Result<u64, String> {
+pub async fn cleanup_storage_backup(expected: migration::CleanupPlan) -> Result<u64, AppError> {
     crate::blocking::run(move || {
         let _lock = storage::OPERATIONS.lock().map_err(|_| "存储操作锁异常")?;
         migration::cleanup(
@@ -137,5 +146,7 @@ pub async fn cleanup_storage_backup(expected: migration::CleanupPlan) -> Result<
             expected,
         )
     })
-    .await?
+    .await
+    .map_err(AppError::Internal)?
+    .map_err(AppError::Conflict)
 }

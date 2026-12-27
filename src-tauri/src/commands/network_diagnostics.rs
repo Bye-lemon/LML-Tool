@@ -17,46 +17,56 @@ pub use snapshots::{NetworkDiagnostics, PortMonitorSnapshot};
 /// Shared by DNS/TCP/ICMP probes: at most two native probes may run at once.
 static PROBES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 
+use crate::error::AppError;
+
 #[tauri::command]
-pub async fn read_network_diagnostics() -> Result<NetworkDiagnostics, String> {
+pub async fn read_network_diagnostics() -> Result<NetworkDiagnostics, AppError> {
     static READING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
     let permit = READING
         .try_acquire()
-        .map_err(|_| "诊断状态正在读取，请稍后重试")?;
+        .map_err(|_| AppError::Conflict("诊断状态正在读取，请稍后重试".into()))?;
     let result = crate::blocking::run(move || {
         let _permit = permit;
         snapshots::read_network()
     })
-    .await?;
-    result
+    .await
+    .map_err(AppError::Internal)?;
+    result.map_err(AppError::Internal)
 }
 
 #[tauri::command]
-pub async fn run_network_probe(request: ProbeRequest) -> Result<ProbeResult, String> {
+pub async fn run_network_probe(request: ProbeRequest) -> Result<ProbeResult, AppError> {
     // Invalid targets never reach a native executor or consume a queued slot.
-    probe::validate_request(&request)?;
+    probe::validate_request(&request).map_err(AppError::InvalidInput)?;
     let _permit = PROBES
         .try_acquire()
-        .map_err(|_| "已有两个探测正在进行，请等待完成")?;
-    probe::run(&probe::NativeProbe, request).await
+        .map_err(|_| AppError::Conflict("已有两个探测正在进行，请等待完成".into()))?;
+    probe::run(&probe::NativeProbe, request)
+        .await
+        .map_err(AppError::Network)
 }
 
 /// Flushes the Windows DNS Client resolver cache. Only the native call's acceptance is
 /// reported; the API does not expose how many entries were removed.
 #[tauri::command]
-pub async fn flush_dns_cache() -> Result<(), String> {
-    crate::blocking::run(dns::flush_cache).await?
+pub async fn flush_dns_cache() -> Result<(), AppError> {
+    crate::blocking::run(dns::flush_cache)
+        .await
+        .map_err(AppError::Internal)?
+        .map_err(AppError::Internal)
 }
 
 #[tauri::command]
-pub async fn capture_port_monitor_snapshot() -> Result<PortMonitorSnapshot, String> {
+pub async fn capture_port_monitor_snapshot() -> Result<PortMonitorSnapshot, AppError> {
     static READING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
     let permit = READING
         .try_acquire()
-        .map_err(|_| "端口监测正在采样，请等待完成")?;
+        .map_err(|_| AppError::Conflict("端口监测正在采样，请等待完成".into()))?;
     crate::blocking::run(move || {
         let _permit = permit;
         snapshots::read_ports()
     })
-    .await?
+    .await
+    .map_err(AppError::Internal)?
+    .map_err(AppError::Internal)
 }

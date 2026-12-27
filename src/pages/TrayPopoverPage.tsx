@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { listenSafe } from "@/lib/tauri-events";
 import { Button } from "@/components/ui/button";
 import {
   Activity,
@@ -139,8 +139,7 @@ export default function TrayPopoverPage() {
       await syncPopoverAppearance(next.colorMode.appsDark);
     });
 
-    const unlistenShown = listen(TRAY_POPOVER_SHOWN_EVENT, () => {
-      if (disposed) return;
+    const stopShown = listenSafe(TRAY_POPOVER_SHOWN_EVENT, () => {
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
@@ -149,15 +148,14 @@ export default function TrayPopoverPage() {
       void refresh();
     });
 
-    const unlistenPrefs = listen("windows-preferences-changed", () => {
-      if (disposed) return;
+    const stopPrefs = listenSafe("windows-preferences-changed", () => {
       void refresh();
     });
 
     return () => {
       disposed = true;
-      void unlistenShown.then((stop) => stop());
-      void unlistenPrefs.then((stop) => stop());
+      stopShown();
+      stopPrefs();
     };
   }, []);
 

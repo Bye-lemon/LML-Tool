@@ -64,6 +64,10 @@ export const queryKeys = {
 
     llm: ["settings", "llm"] as const,
 
+    llmRegistry: ["settings", "llm-registry"] as const,
+
+    voiceProvider: ["voice-provider", "settings"] as const,
+
     imageGenServices: ["settings", "image-gen-services"] as const,
 
     mcpCategories: ["settings", "mcp-categories"] as const,

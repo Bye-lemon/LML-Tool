@@ -125,19 +125,19 @@ pub fn content_digest(root: &Path, entries: &[Entry]) -> Result<String, String> 
     Ok(format!("{:x}", crate::hash::hexd(hash.finalize())))
 }
 
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, specta::Type)]
 pub struct Group {
     pub id: String,
     pub label: String,
     pub bytes: u64,
     pub files: u64,
 }
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 pub struct LargeFile {
     pub path: String,
     pub bytes: u64,
 }
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 pub struct RootReport {
     pub id: String,
     pub label: String,

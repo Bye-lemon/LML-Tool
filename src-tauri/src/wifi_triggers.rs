@@ -5,7 +5,7 @@ use serde::Serialize;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, PartialEq, Eq, specta::Type)]
 pub struct WifiTriggerAttempt {
     pub at_ms: u64,
     pub ssid: String,
@@ -16,7 +16,7 @@ pub struct WifiTriggerAttempt {
     pub message: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 pub struct WifiTriggerStatus {
     pub available: bool,
     pub message: Option<String>,
@@ -25,7 +25,7 @@ pub struct WifiTriggerStatus {
     pub last: Option<WifiTriggerAttempt>,
 }
 /// SSID 候选：已保存的 WLAN 配置和当前可见的网络；两组互不影响。
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 pub struct WifiSsidOptions {
     pub saved: Vec<String>,
     pub visible: Vec<String>,
@@ -138,9 +138,12 @@ pub fn get_wifi_trigger_status() -> WifiTriggerStatus {
 }
 
 #[tauri::command]
-pub async fn list_wifi_ssid_options() -> Result<WifiSsidOptions, String> {
+pub async fn list_wifi_ssid_options() -> Result<WifiSsidOptions, crate::error::AppError> {
     #[cfg(windows)]
-    return crate::blocking::run(windows_engine::list_options).await?;
+    return crate::blocking::run(windows_engine::list_options)
+        .await
+        .map_err(crate::error::AppError::Internal)?
+        .map_err(crate::error::AppError::Internal);
     #[cfg(not(windows))]
     {
         let message = Some("仅支持 Windows".to_string());
@@ -206,6 +209,7 @@ mod windows_engine {
     struct EventHandle(usize);
     impl EventHandle {
         fn new() -> Result<Self, String> {
+            // SAFETY: Creates a manual-reset anonymous kernel event; closed once on drop.
             let handle = unsafe { CreateEventW(None, true, false, None) }
                 .map_err(|error| format!("创建 WiFi 通知事件失败：{error}"))?;
             Ok(Self(handle.0 as usize))
@@ -214,11 +218,13 @@ mod windows_engine {
             HANDLE(self.0 as *mut c_void)
         }
         fn reset(&self) {
+            // SAFETY: `self.handle()` is a valid event handle owned by `self`.
             let _ = unsafe { ResetEvent(self.handle()) };
         }
     }
     impl Drop for EventHandle {
         fn drop(&mut self) {
+            // SAFETY: `self.handle()` is uniquely owned by this `EventHandle` and closed once on drop.
             let _ = unsafe { CloseHandle(self.handle()) };
         }
     }
@@ -230,6 +236,7 @@ mod windows_engine {
         fn open() -> Result<Self, String> {
             let mut negotiated = 0u32;
             let mut handle = HANDLE::default();
+            // SAFETY: Valid out-parameters for `WlanOpenHandle`; handle is closed on `WlanClient::drop`.
             let code = unsafe { WlanOpenHandle(2, None, &mut negotiated, &mut handle) };
             if code != 0 {
                 return Err(format!("打开 WLAN 服务失败（错误码 {code}）"));
@@ -239,6 +246,7 @@ mod windows_engine {
     }
     impl Drop for WlanClient {
         fn drop(&mut self) {
+            // SAFETY: `self.handle` is a valid WLAN client handle closed once on drop.
             let _ = unsafe { WlanCloseHandle(self.handle, None) };
         }
     }
@@ -248,6 +256,7 @@ mod windows_engine {
     }
     impl Drop for WlanSubscription<'_> {
         fn drop(&mut self) {
+            // SAFETY: Unregisters notifications on the still-open borrowed `WlanClient` handle.
             let _ = unsafe {
                 WlanRegisterNotification(
                     self.client.handle,
@@ -293,6 +302,7 @@ mod windows_engine {
     struct ComApartment(bool);
     impl ComApartment {
         fn new() -> Result<Self, String> {
+            // SAFETY: Initializes COM MTA on this thread; paired with `ComApartment::drop` if `S_OK`.
             let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
             if hr.is_err() && hr != RPC_E_CHANGED_MODE {
                 return Err(format!("初始化 COM 失败：{hr:?}"));
@@ -303,6 +313,7 @@ mod windows_engine {
     impl Drop for ComApartment {
         fn drop(&mut self) {
             if self.0 {
+                // SAFETY: Balances the successful `CoInitializeEx` call owned by this guard.
                 unsafe { CoUninitialize() };
             }
         }
@@ -311,14 +322,17 @@ mod windows_engine {
     /// Windows 11 关闭定位服务时 WlanQueryInterface 会返回错误码 5；
     /// 网络列表管理器仍能按网卡 GUID 给出已连接 WiFi 的网络名（SSID）。
     fn network_list_name(adapter: &windows::core::GUID) -> Result<Option<String>, String> {
+        // SAFETY: COM is initialized on this thread by the caller (`ComApartment`).
         let manager: INetworkListManager =
             unsafe { CoCreateInstance(&NetworkListManager, None, CLSCTX_ALL) }
                 .map_err(|error| format!("连接网络列表服务失败：{error}"))?;
+        // SAFETY: Calls `INetworkListManager` on the owning COM thread.
         let connections = unsafe { manager.GetNetworkConnections() }
             .map_err(|error| format!("枚举网络连接失败：{error}"))?;
         loop {
             let mut slot: [Option<INetworkConnection>; 1] = [None];
             let mut fetched = 0u32;
+            // SAFETY: `slot` and `fetched` are valid out-parameters matching the 1-element slice.
             unsafe { connections.Next(&mut slot, Some(&mut fetched)) }
                 .map_err(|error| format!("读取网络连接失败：{error}"))?;
             if fetched == 0 {
@@ -327,13 +341,16 @@ mod windows_engine {
             let Some(connection) = slot[0].take() else {
                 continue;
             };
+            // SAFETY: Valid COM `INetworkConnection` returned by `Next`.
             let id = unsafe { connection.GetAdapterId() }
                 .map_err(|error| format!("读取网络连接网卡标识失败：{error}"))?;
             if &id != adapter {
                 continue;
             }
+            // SAFETY: Valid COM `INetworkConnection` on the owning thread.
             let network = unsafe { connection.GetNetwork() }
                 .map_err(|error| format!("读取网络信息失败：{error}"))?;
+            // SAFETY: Valid COM `INetwork` returned by `GetNetwork`.
             let name = unsafe { network.GetName() }
                 .map_err(|error| format!("读取网络名称失败：{error}"))?;
             let name = name.display().to_string();
@@ -347,6 +364,7 @@ mod windows_engine {
         event: &EventHandle,
     ) -> Result<WlanSubscription<'a>, String> {
         let mut previous_source = 0u32;
+        // SAFETY: `event` outlives the returned `WlanSubscription`, which unregisters on drop.
         let code = unsafe {
             WlanRegisterNotification(
                 client.handle,
@@ -367,6 +385,7 @@ mod windows_engine {
     fn read_link(client: &WlanClient) -> Result<WifiLink, String> {
         let _apartment = ComApartment::new()?;
         let mut list: *mut WLAN_INTERFACE_INFO_LIST = std::ptr::null_mut();
+        // SAFETY: Valid WLAN handle and out-parameter; freed with `WlanFreeMemory` below.
         let code = unsafe { WlanEnumInterfaces(client.handle, None, &mut list) };
         if code != 0 {
             return Err(format!("枚举无线网卡失败（错误码 {code}）"));
@@ -378,17 +397,20 @@ mod windows_engine {
             });
         }
         let result = (|| {
+            // SAFETY: `list` is non-null and allocated by `WlanEnumInterfaces` until `WlanFreeMemory` runs.
             let interfaces = unsafe { &*list };
             let count = interfaces.dwNumberOfItems as usize;
             let items = interfaces.InterfaceInfo.as_ptr();
             let mut failure: Option<String> = None;
             for index in 0..count {
+                // SAFETY: `index < dwNumberOfItems` within the WLAN-allocated interface array.
                 let interface = unsafe { &*items.add(index) };
                 if interface.isState != wlan_interface_state_connected {
                     continue;
                 }
                 let mut size = 0u32;
                 let mut data: *mut c_void = std::ptr::null_mut();
+                // SAFETY: Valid WLAN handle, GUID reference, and out-parameters; `data` freed below.
                 let code = unsafe {
                     WlanQueryInterface(
                         client.handle,
@@ -403,6 +425,7 @@ mod windows_engine {
                 if code == 0 && !data.is_null() {
                     let mut connected = None;
                     if (size as usize) >= std::mem::size_of::<WLAN_CONNECTION_ATTRIBUTES>() {
+                        // SAFETY: `data` is non-null and at least `size_of::<WLAN_CONNECTION_ATTRIBUTES>()` bytes.
                         let attributes = unsafe { &*(data as *const WLAN_CONNECTION_ATTRIBUTES) };
                         connected = decode_ssid(&attributes.wlanAssociationAttributes.dot11Ssid)
                             .map(|ssid| WifiLink {
@@ -410,6 +433,7 @@ mod windows_engine {
                                 ssid: Some(ssid),
                             });
                     }
+                    // SAFETY: `data` was allocated by `WlanQueryInterface` and is freed exactly once.
                     unsafe { WlanFreeMemory(data as *const c_void) };
                     if let Some(link) = connected {
                         return Ok(link);
@@ -441,6 +465,7 @@ mod windows_engine {
                 ssid: None,
             })
         })();
+        // SAFETY: `list` was allocated by `WlanEnumInterfaces` and is freed once after reading.
         unsafe { WlanFreeMemory(list as *const c_void) };
         result
     }
@@ -598,9 +623,11 @@ mod windows_engine {
             return String::new();
         }
         let mut length = 0usize;
+        // SAFETY: Caller supplies a valid NUL-terminated UTF-16 string pointer from `WlanGetProfile`.
         while length < 1_048_576 && unsafe { *pointer.add(length) } != 0 {
             length += 1;
         }
+        // SAFETY: `pointer` is non-null and valid for `length` initialized UTF-16 code units.
         String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(pointer, length) })
     }
 
@@ -643,6 +670,7 @@ mod windows_engine {
 
     fn enumerate_wlan_interfaces(client: &WlanClient) -> Result<Vec<WLAN_INTERFACE_INFO>, String> {
         let mut list: *mut WLAN_INTERFACE_INFO_LIST = std::ptr::null_mut();
+        // SAFETY: Valid WLAN handle and out-parameter; freed with `WlanFreeMemory` below.
         let code = unsafe { WlanEnumInterfaces(client.handle, None, &mut list) };
         if code != 0 {
             return Err(format!("枚举无线网卡失败（错误码 {code}）"));
@@ -650,13 +678,16 @@ mod windows_engine {
         if list.is_null() {
             return Ok(Vec::new());
         }
+        // SAFETY: `list` is non-null and valid until `WlanFreeMemory` below.
         let interfaces = unsafe { &*list };
         let count = interfaces.dwNumberOfItems as usize;
         let items = interfaces.InterfaceInfo.as_ptr();
         let mut result = Vec::with_capacity(count);
         for index in 0..count {
+            // SAFETY: `index < dwNumberOfItems` within the WLAN-allocated array.
             result.push(unsafe { *items.add(index) });
         }
+        // SAFETY: Frees the list allocated by `WlanEnumInterfaces` exactly once.
         unsafe { WlanFreeMemory(list as *const c_void) };
         Ok(result)
     }
@@ -670,6 +701,7 @@ mod windows_engine {
         let mut last_error = None;
         for interface in interfaces {
             let mut list: *mut WLAN_PROFILE_INFO_LIST = std::ptr::null_mut();
+            // SAFETY: Valid WLAN handle and GUID; returned `list` freed with `WlanFreeMemory` below.
             let code = unsafe {
                 WlanGetProfileList(client.handle, &interface.InterfaceGuid, None, &mut list)
             };
@@ -681,9 +713,12 @@ mod windows_engine {
             if list.is_null() {
                 continue;
             }
+            // SAFETY: `list` is non-null and valid until `WlanFreeMemory` below.
             let count = unsafe { (&*list).dwNumberOfItems as usize };
+            // SAFETY: Same non-null `list` allocation.
             let items = unsafe { (&*list).ProfileInfo.as_ptr() };
             for index in 0..count {
+                // SAFETY: `index < dwNumberOfItems` within the WLAN-allocated array.
                 let profile_name = wide_string(unsafe { &(&*items.add(index)).strProfileName });
                 if profile_name.is_empty() {
                     continue;
@@ -695,6 +730,7 @@ mod windows_engine {
                 let mut xml = PWSTR::null();
                 let mut flags = 0u32;
                 let mut granted_access = 0u32;
+                // SAFETY: `name_wide` is NUL-terminated UTF-16; returned `xml` freed below if non-null.
                 let code = unsafe {
                     WlanGetProfile(
                         client.handle,
@@ -713,10 +749,12 @@ mod windows_engine {
                     None
                 };
                 if !xml.is_null() {
+                    // SAFETY: Frees XML string allocated by `WlanGetProfile` exactly once.
                     unsafe { WlanFreeMemory(xml.0 as *const c_void) };
                 }
                 push_unique(&mut names, ssid.unwrap_or(profile_name));
             }
+            // SAFETY: Frees list allocated by `WlanGetProfileList` exactly once.
             unsafe { WlanFreeMemory(list as *const c_void) };
         }
         if !succeeded {
@@ -733,6 +771,7 @@ mod windows_engine {
         let mut scan_started = false;
         let mut last_error = None;
         for interface in interfaces {
+            // SAFETY: Triggers an async WLAN scan with valid handle and GUID reference.
             let code =
                 unsafe { WlanScan(client.handle, &interface.InterfaceGuid, None, None, None) };
             if code == 0 {
@@ -748,6 +787,7 @@ mod windows_engine {
         let mut listed = false;
         for interface in interfaces {
             let mut list: *mut WLAN_AVAILABLE_NETWORK_LIST = std::ptr::null_mut();
+            // SAFETY: Valid WLAN handle and GUID; returned `list` freed with `WlanFreeMemory` below.
             let code = unsafe {
                 WlanGetAvailableNetworkList(
                     client.handle,
@@ -767,14 +807,18 @@ mod windows_engine {
             if list.is_null() {
                 continue;
             }
+            // SAFETY: `list` is non-null and valid until `WlanFreeMemory` below.
             let count = unsafe { (&*list).dwNumberOfItems as usize };
+            // SAFETY: Same non-null `list` allocation.
             let items = unsafe { (&*list).Network.as_ptr() };
             for index in 0..count {
+                // SAFETY: `index < dwNumberOfItems` within the WLAN-allocated array.
                 let network = unsafe { &*items.add(index) };
                 if let Some(ssid) = decode_ssid(&network.dot11Ssid) {
                     push_unique(&mut names, ssid);
                 }
             }
+            // SAFETY: Frees list allocated by `WlanGetAvailableNetworkList` exactly once.
             unsafe { WlanFreeMemory(list as *const c_void) };
         }
         if listed || !names.is_empty() {
@@ -851,6 +895,7 @@ mod windows_engine {
             Err(error) => set_unavailable(format!("读取 WiFi 状态失败：{error}")),
         }
         loop {
+            // SAFETY: `event.handle()` is a live kernel event handle owned by this function.
             let state = unsafe { WaitForSingleObject(event.handle(), 1000) };
             if state == WAIT_TIMEOUT {
                 continue;
@@ -860,6 +905,7 @@ mod windows_engine {
             }
             event.reset();
             loop {
+                // SAFETY: `event.handle()` is a live kernel event handle owned by this function.
                 let quiet = unsafe { WaitForSingleObject(event.handle(), 800) };
                 if quiet == WAIT_OBJECT_0 {
                     event.reset();

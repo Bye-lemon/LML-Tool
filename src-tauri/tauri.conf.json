@@ -26,7 +26,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self' data: blob:; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data: blob: https: http://ipc.localhost https://ipc.localhost http://asset.localhost https://asset.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https: asset: http://asset.localhost https://asset.localhost; worker-src 'self' blob:"
+      "csp": "default-src 'self' data: blob:; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data: blob: https: http://ipc.localhost https://ipc.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; worker-src 'self' blob:"
     }
   },
   "bundle": {
@@ -64,14 +64,6 @@
     "resources": ["licenses/opencv/", "licenses/THIRD-PARTY-LICENSES.json"],
     "category": "DeveloperTool",
     "copyright": "",
-    "macOS": {
-      "frameworks": [],
-      "minimumSystemVersion": "",
-      "exceptionDomain": "",
-      "signingIdentity": null,
-      "providerShortName": null,
-      "entitlements": null
-    },
     "externalBin": [],
     "publisher": "Li Yingping"
   },

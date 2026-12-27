@@ -14,7 +14,7 @@ describe("classifyChanges", () => {
       "tests/helpers/form-control.ts",
       "src/components/ui/button.tsx",
       "src/types/ipc.ts",
-      "src/lib/generated/ipc-types.ts",
+      "src/lib/generated/specta-bindings.ts",
       "src/lib/utils.ts",
       "src/main.tsx",
     ];

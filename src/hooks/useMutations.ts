@@ -172,7 +172,30 @@ export function useUpdateGeneralSettingsMutation() {
 }
 
 export function useSaveLlmSettingsMutation() {
-  return useInvalidatingMutation((cfg: Record<string, unknown>) => api.saveLlmSettings(cfg), [queryKeys.settings.llm]);
+  return useInvalidatingMutation(
+    (cfg: Record<string, unknown>) => api.saveLlmSettings(cfg),
+    [queryKeys.settings.llm, queryKeys.settings.llmRegistry, ["voice-provider"]],
+  );
+}
+
+export function useSaveLlmRegistryMutation() {
+  return useInvalidatingMutation(
+    (cfg: api.LlmRegistryDto) => api.saveLlmRegistry(cfg),
+    [queryKeys.settings.llm, queryKeys.settings.llmRegistry, ["voice-provider"]],
+  );
+}
+
+export function useSaveVoiceProviderSettingsMutation() {
+  return useInvalidatingMutation(
+    (cfg: api.VoiceProviderSettingsDto) => api.saveVoiceProviderSettings(cfg),
+    [queryKeys.settings.voiceProvider, ["voice-provider", "status"]],
+  );
+}
+
+export function useTestVoiceProviderMutation() {
+  return useMutation({
+    mutationFn: (cfg: api.VoiceProviderSettingsDto) => api.testVoiceProviderConnection(cfg),
+  });
 }
 
 export function useSaveMcpSettingsMutation() {

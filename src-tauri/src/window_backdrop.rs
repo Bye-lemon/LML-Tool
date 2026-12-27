@@ -108,16 +108,22 @@ pub(crate) fn apply_backdrop(
     }
 }
 
+use crate::error::AppError;
+
 #[tauri::command]
 pub fn set_window_backdrop(
     window: tauri::WebviewWindow,
     dark: bool,
     enabled: bool,
-) -> Result<bool, String> {
+) -> Result<bool, AppError> {
     let transient = match window.label() {
         "main" => false,
         crate::tray_popover::WINDOW_LABEL => true,
-        _ => return Err("Window backdrop is unavailable for this window".into()),
+        _ => {
+            return Err(AppError::InvalidInput(
+                "Window backdrop is unavailable for this window".into(),
+            ))
+        }
     };
-    apply_backdrop(&window, dark, enabled, transient)
+    apply_backdrop(&window, dark, enabled, transient).map_err(AppError::Internal)
 }

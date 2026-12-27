@@ -33,16 +33,16 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function writeJson(key: string, value: unknown) {
-  localStorage.setItem(key, JSON.stringify(value));
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota or access errors.
+  }
 }
 
 export function getPinnedToolIds(): string[] {
   const raw = readJson<string[]>(PINNED_TOOLS_KEY, []);
-  const next = [...new Set(raw.map(migrateToolId))];
-  if (next.length !== raw.length || next.some((id, i) => id !== raw[i])) {
-    writeJson(PINNED_TOOLS_KEY, next);
-  }
-  return next;
+  return [...new Set(raw.map(migrateToolId))];
 }
 
 export function recordToolVisit(id: string) {
@@ -63,9 +63,6 @@ export function getRecentTools(limit = 6): RecentToolEntry[] {
     seen.add(id);
     next.push({ id, at: e.at });
   }
-  if (JSON.stringify(next) !== JSON.stringify(raw)) {
-    writeJson(RECENT_TOOLS_KEY, next.slice(0, 12));
-  }
   return next.slice(0, limit);
 }
 
@@ -80,9 +77,17 @@ export function getRecentActions(limit = 8): RecentActionEntry[] {
 }
 
 export function getAlwaysShowTableActions(): boolean {
-  return localStorage.getItem(ALWAYS_SHOW_TABLE_ACTIONS_KEY) === "1";
+  try {
+    return localStorage.getItem(ALWAYS_SHOW_TABLE_ACTIONS_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 export function setAlwaysShowTableActions(value: boolean) {
-  localStorage.setItem(ALWAYS_SHOW_TABLE_ACTIONS_KEY, value ? "1" : "0");
+  try {
+    localStorage.setItem(ALWAYS_SHOW_TABLE_ACTIONS_KEY, value ? "1" : "0");
+  } catch {
+    // Ignore storage quota or access errors.
+  }
 }

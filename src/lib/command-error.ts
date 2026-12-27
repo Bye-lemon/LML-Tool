@@ -1,5 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
-import type { TaskError } from "@/lib/generated/ipc-types";
+import { invoke, type InvokeOptions } from "@tauri-apps/api/core";
+import type { TaskError } from "@/lib/generated/specta-bindings";
 
 export class CommandError extends Error {
   readonly code: string;
@@ -34,12 +34,25 @@ export function asCommandError(error: unknown): CommandError {
     retryable: false,
   });
 }
+export function wrapSpecta<T>(promise: Promise<T>): Promise<T> {
+  return promise.catch((error) => {
+    throw asCommandError(error);
+  });
+}
+export function wrapSpectaVoid(promise: Promise<null>): Promise<void> {
+  return wrapSpecta(promise).then(() => undefined);
+}
 export async function invokeCommand<T>(
   command: string,
   args?: Record<string, unknown> | Uint8Array | ArrayBuffer,
+  options?: InvokeOptions,
 ): Promise<T> {
   try {
-    return await (args === undefined ? invoke<T>(command) : invoke<T>(command, args));
+    return await (args === undefined
+      ? invoke<T>(command)
+      : options === undefined
+        ? invoke<T>(command, args)
+        : invoke<T>(command, args, options));
   } catch (error) {
     throw asCommandError(error);
   }

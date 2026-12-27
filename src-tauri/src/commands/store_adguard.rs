@@ -377,6 +377,7 @@ mod tests {
         )
         .await
         .unwrap_err()
+        .to_string()
         .contains("渠道"));
     }
 }

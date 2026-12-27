@@ -286,14 +286,17 @@ pub fn toggle(app: &tauri::AppHandle, rect: Rect, position: PhysicalPosition<f64
         .unwrap_or(DEFAULT_HEIGHT);
 
     if let Err(error) = position_window(&window, anchor, DEFAULT_WIDTH, current_height) {
-        eprintln!("Tray popover position unavailable: {error}");
+        crate::logging::warn(
+            "tray",
+            format!("Tray popover position unavailable: {error}"),
+        );
     }
     let _ = window.show();
     let _ = window.set_focus();
     let _ = app.emit_to(WINDOW_LABEL, SHOWN_EVENT, ());
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TrayPopoverMeta {
     pub version: String,
@@ -327,14 +330,18 @@ pub fn tray_popover_open_main(app: tauri::AppHandle, destination: Option<String>
 }
 
 #[tauri::command]
-pub fn tray_popover_resize(app: tauri::AppHandle, height: f64) -> Result<(), String> {
+pub fn tray_popover_resize(
+    app: tauri::AppHandle,
+    height: f64,
+) -> Result<(), crate::error::AppError> {
     let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
         return Ok(());
     };
     let clamped = height.clamp(MIN_HEIGHT, MAX_HEIGHT);
     let anchor = state().lock().ok().and_then(|g| g.last_anchor);
     if let Some(anchor) = anchor {
-        position_window(&window, anchor, DEFAULT_WIDTH, clamped)?;
+        position_window(&window, anchor, DEFAULT_WIDTH, clamped)
+            .map_err(crate::error::AppError::Internal)?;
     } else {
         let scale = normalize_scale(window.scale_factor().unwrap_or(1.0));
         window
@@ -342,7 +349,7 @@ pub fn tray_popover_resize(app: tauri::AppHandle, height: f64) -> Result<(), Str
                 (DEFAULT_WIDTH * scale).round() as u32,
                 (clamped * scale).round() as u32,
             ))
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
     }
     Ok(())
 }

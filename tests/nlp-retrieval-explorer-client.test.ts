@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@/lib/command-error", () => ({ invokeCommand: mocks.invoke }));
 vi.mock("@tauri-apps/api/core", () => ({
+  invoke: mocks.invoke,
   Channel: class {
     onmessage?: (id: number) => void;
   },
@@ -22,7 +22,7 @@ it("cancels a native task when its ID arrives after the abort and rejects late s
   const pending = exploreRetrieval({} as RetrievalRequest, controller.signal);
   controller.abort();
   channel.onmessage(42);
-  expect(mocks.invoke).toHaveBeenCalledWith("task_cancel", { id: 42 });
+  expect(mocks.invoke).toHaveBeenCalledWith("task_cancel", { id: 42 }, undefined);
   finish({} as RetrievalResult);
   await expect(pending).rejects.toThrow();
 });

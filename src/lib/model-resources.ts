@@ -1,5 +1,7 @@
 import { Channel } from "@tauri-apps/api/core";
-import { invokeModelToolchain as invokeCommand, requireModelToolchainDesktop } from "@/lib/model-toolchain-command";
+import { requireModelToolchainDesktop } from "@/lib/model-toolchain-command";
+import { commands as spectaCommands, type Value } from "@/lib/generated/specta-bindings";
+import { wrapSpecta } from "@/lib/command-error";
 
 export interface ModelProgress {
   status: string;
@@ -89,9 +91,9 @@ export async function modelResources<T>(
   progress?: (event: ModelProgress) => void,
 ): Promise<T> {
   requireModelToolchainDesktop();
-  const onProgress = new Channel<ModelProgress>();
-  onProgress.onmessage = progress ?? (() => {});
-  return invokeCommand<T>("model_resources", { request, onProgress });
+  const onProgress = new Channel<Value>();
+  onProgress.onmessage = (event) => progress?.(event as unknown as ModelProgress);
+  return wrapSpecta(spectaCommands.modelResources(request as Value, onProgress)) as Promise<T>;
 }
 export function modelBenchmarkLink(endpoint: string, model: string): string {
   return `/tools/llm-benchmark?${new URLSearchParams({ endpoint: `${endpoint.replace(/\/$/, "")}/v1`, model }).toString()}`;

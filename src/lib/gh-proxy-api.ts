@@ -1,10 +1,9 @@
-import { invokeCommand } from "@/lib/command-error";
 import type {
   GhProxyReadmeInspection,
   GhProxyRelease,
   GhProxyReleaseAsset,
   GhProxyRepoInspection,
-} from "@/lib/generated/ipc-types";
+} from "@/lib/generated/specta-bindings";
 import {
   buildAcceleratedRawUrl,
   encodeFilePath,
@@ -15,19 +14,38 @@ import {
 } from "@/lib/gh-proxy";
 import { openUrl } from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools-constants";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta } from "@/lib/command-error";
 
 const GITHUB_API_PROXY_PREFIX = "https://gh-proxy.org/https://api.github.com";
 const MAX_RETRIES = 3;
 const README_PREVIEW_MAX_BYTES = 256 * 1024;
 
-function sleep(ms: number) {
-  return new Promise<void>((resolve) => {
-    window.setTimeout(resolve, ms);
+const GITHUB_API_TIMEOUT_MS = 15_000;
+
+function sleep(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
 
-function isRateLimited(status: number, data: unknown): boolean {
-  if (status === 403) return true;
+function isRateLimited(status: number, headers: Headers | undefined, data: unknown): boolean {
+  if (status === 429) return true;
+  if (status === 403 && headers) {
+    if (headers.get("x-ratelimit-remaining") === "0" || headers.has("retry-after")) return true;
+  }
   if (data && typeof data === "object" && "message" in data && typeof data.message === "string") {
     return data.message.toLowerCase().includes("rate limit");
   }
@@ -42,19 +60,29 @@ function isNotFound(status: number, data: unknown): boolean {
   return false;
 }
 
-async function fetchGithubApiJson(apiPath: string): Promise<{ res: Response | null; data: unknown }> {
+function composeRequestSignal(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(GITHUB_API_TIMEOUT_MS);
+  if (!signal) return timeout;
+  if (typeof AbortSignal.any === "function") return AbortSignal.any([signal, timeout]);
+  return signal;
+}
+
+async function fetchGithubApiJson(
+  apiPath: string,
+  signal?: AbortSignal,
+): Promise<{ res: Response | null; data: unknown }> {
   const url = `${GITHUB_API_PROXY_PREFIX}${apiPath}`;
   let res: Response | null = null;
   let data: unknown = null;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
-    if (attempt > 0) await sleep(300 * attempt);
+    if (attempt > 0) await sleep(300 * attempt, signal);
     try {
-      res = await fetch(url);
+      res = await fetch(url, { signal: composeRequestSignal(signal) });
       data = await res.json().catch(() => null);
     } catch {
       return { res: null, data: null };
     }
-    if (!isRateLimited(res.status, data)) {
+    if (!isRateLimited(res.status, res.headers, data)) {
       return { res, data };
     }
   }
@@ -118,7 +146,10 @@ function parseReleases(data: unknown): GhProxyRelease[] | null {
   return null;
 }
 
-async function inspectGithubRepoBrowser(target: GhProxyRepoTarget): Promise<GhProxyRepoInspection> {
+async function inspectGithubRepoBrowser(
+  target: GhProxyRepoTarget,
+  signal?: AbortSignal,
+): Promise<GhProxyRepoInspection> {
   const encOwner = encodeURIComponent(target.owner);
   const encRepo = encodeURIComponent(target.repo);
   const releasesPath = target.tag
@@ -128,14 +159,14 @@ async function inspectGithubRepoBrowser(target: GhProxyRepoTarget): Promise<GhPr
       : `/repos/${encOwner}/${encRepo}/releases`;
 
   const [initialReleasesResult, repoResult, branchesResult] = await Promise.all([
-    fetchGithubApiJson(releasesPath),
-    fetchGithubApiJson(`/repos/${encOwner}/${encRepo}`),
-    fetchGithubApiJson(`/repos/${encOwner}/${encRepo}/branches?per_page=100`),
+    fetchGithubApiJson(releasesPath, signal),
+    fetchGithubApiJson(`/repos/${encOwner}/${encRepo}`, signal),
+    fetchGithubApiJson(`/repos/${encOwner}/${encRepo}/branches?per_page=100`, signal),
   ]);
   let releasesResult = initialReleasesResult;
 
   if (target.isLatest && releasesResult.res && isNotFound(releasesResult.res.status, releasesResult.data)) {
-    const fallback = await fetchGithubApiJson(`/repos/${encOwner}/${encRepo}/releases`);
+    const fallback = await fetchGithubApiJson(`/repos/${encOwner}/${encRepo}/releases`, signal);
     if (fallback.res?.ok && Array.isArray(fallback.data)) {
       releasesResult = fallback;
     }
@@ -185,7 +216,10 @@ async function inspectGithubRepoBrowser(target: GhProxyRepoTarget): Promise<GhPr
       target.tag || target.isLatest
         ? "未找到该 Tag 对应的 Release 版本或仓库不存在（404）"
         : "该 GitHub 仓库不存在或为私有仓库（404）";
-  } else if (releasesResult.res && isRateLimited(releasesResult.res.status, releasesResult.data)) {
+  } else if (
+    releasesResult.res &&
+    isRateLimited(releasesResult.res.status, releasesResult.res.headers, releasesResult.data)
+  ) {
     errorKind = "rate_limit";
     errorMessage = "加速节点 API 请求受限（403，已自动重试 3 次）";
   }
@@ -203,13 +237,16 @@ async function inspectGithubRepoBrowser(target: GhProxyRepoTarget): Promise<GhPr
   };
 }
 
-async function inspectGithubReadmeBrowser(params: {
-  owner: string;
-  repo: string;
-  branch?: string | null;
-  path?: string | null;
-  proxyDomain?: string;
-}): Promise<GhProxyReadmeInspection> {
+async function inspectGithubReadmeBrowser(
+  params: {
+    owner: string;
+    repo: string;
+    branch?: string | null;
+    path?: string | null;
+    proxyDomain?: string;
+  },
+  signal?: AbortSignal,
+): Promise<GhProxyReadmeInspection> {
   const encOwner = encodeURIComponent(params.owner);
   const encRepo = encodeURIComponent(params.repo);
   const branch = params.branch?.trim() || null;
@@ -219,7 +256,7 @@ async function inspectGithubReadmeBrowser(params: {
   const discovered: string[] = [];
   let inlineFallback: { path: string; content: string } | null = null;
 
-  const contents = await fetchGithubApiJson(`/repos/${encOwner}/${encRepo}/contents${refQuery}`);
+  const contents = await fetchGithubApiJson(`/repos/${encOwner}/${encRepo}/contents${refQuery}`, signal);
   if (contents.res?.ok && Array.isArray(contents.data)) {
     for (const item of contents.data) {
       if (
@@ -239,7 +276,7 @@ async function inspectGithubReadmeBrowser(params: {
   }
 
   if (discovered.length === 0) {
-    const readme = await fetchGithubApiJson(`/repos/${encOwner}/${encRepo}/readme${refQuery}`);
+    const readme = await fetchGithubApiJson(`/repos/${encOwner}/${encRepo}/readme${refQuery}`, signal);
     if (readme.res?.ok && readme.data && typeof readme.data === "object") {
       const data = readme.data as Record<string, unknown>;
       if (typeof data.path === "string") {
@@ -268,14 +305,14 @@ async function inspectGithubReadmeBrowser(params: {
   const rawUrl = buildAcceleratedRawUrl(params.owner, params.repo, branch, selectedPath, domain);
   let text: string | null = null;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
-    if (attempt > 0) await sleep(300 * attempt);
+    if (attempt > 0) await sleep(300 * attempt, signal);
     try {
-      const response = await fetch(rawUrl);
+      const response = await fetch(rawUrl, { signal: composeRequestSignal(signal) });
       if (response.ok) {
         text = await response.text();
         break;
       }
-      if (response.status !== 403) break;
+      if (!isRateLimited(response.status, response.headers, null)) break;
     } catch {
       break;
     }
@@ -288,6 +325,7 @@ async function inspectGithubReadmeBrowser(params: {
   if (text === null) {
     const contentApi = await fetchGithubApiJson(
       `/repos/${encOwner}/${encRepo}/contents/${encodeFilePath(selectedPath)}${refQuery}`,
+      signal,
     );
     if (contentApi.res?.ok && contentApi.data && typeof contentApi.data === "object") {
       const data = contentApi.data as Record<string, unknown>;
@@ -305,35 +343,40 @@ async function inspectGithubReadmeBrowser(params: {
   return { files, selectedPath, content, truncated };
 }
 
-export async function inspectGithubRepo(target: GhProxyRepoTarget): Promise<GhProxyRepoInspection> {
+export async function inspectGithubRepo(
+  target: GhProxyRepoTarget,
+  options?: { signal?: AbortSignal },
+): Promise<GhProxyRepoInspection> {
   if (isTauriRuntime()) {
-    return invokeCommand<GhProxyRepoInspection>("inspect_github_repo", {
-      owner: target.owner,
-      repo: target.repo,
-      tag: target.tag ?? null,
-      isLatest: Boolean(target.isLatest),
-    });
+    return wrapSpecta(
+      spectaCommands.inspectGithubRepo(target.owner, target.repo, target.tag ?? null, Boolean(target.isLatest)),
+    );
   }
-  return inspectGithubRepoBrowser(target);
+  return inspectGithubRepoBrowser(target, options?.signal);
 }
 
-export async function inspectGithubReadme(params: {
-  owner: string;
-  repo: string;
-  branch?: string | null;
-  path?: string | null;
-  proxyDomain?: string;
-}): Promise<GhProxyReadmeInspection> {
+export async function inspectGithubReadme(
+  params: {
+    owner: string;
+    repo: string;
+    branch?: string | null;
+    path?: string | null;
+    proxyDomain?: string;
+  },
+  options?: { signal?: AbortSignal },
+): Promise<GhProxyReadmeInspection> {
   if (isTauriRuntime()) {
-    return invokeCommand<GhProxyReadmeInspection>("inspect_github_readme", {
-      owner: params.owner,
-      repo: params.repo,
-      branch: params.branch ?? null,
-      path: params.path ?? null,
-      proxyDomain: params.proxyDomain ?? null,
-    });
+    return wrapSpecta(
+      spectaCommands.inspectGithubReadme(
+        params.owner,
+        params.repo,
+        params.branch ?? null,
+        params.path ?? null,
+        params.proxyDomain ?? null,
+      ),
+    );
   }
-  return inspectGithubReadmeBrowser(params);
+  return inspectGithubReadmeBrowser(params, options?.signal);
 }
 
 export async function openAcceleratedUrl(url: string): Promise<void> {

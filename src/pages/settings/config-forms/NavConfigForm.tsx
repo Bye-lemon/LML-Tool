@@ -5,7 +5,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { FormTextField } from "@/components/ui/form-text-field";
 import { Input } from "@/components/ui/input";
 import { Copy, Trash2 } from "@/components/ui/fluent-icons";
-import { forwardRef, useState } from "react";
+import { useState } from "react";
 
 import {
   ConfigDetailHeader,
@@ -16,7 +16,7 @@ import {
 import { EditableRuleTable } from "./EditableRuleTable";
 import { navFormSchema, type NavFormValues } from "./schemas";
 import { parseNavFormData, serializeNavForm } from "./serialize";
-import type { ConfigFormHandle, ConfigFormProps } from "./types";
+import type { ConfigFormProps } from "./types";
 import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 
 function defaultNavGroups(data: Record<string, unknown>) {
@@ -89,10 +89,7 @@ function NavGroupLinks({ form: control, groupIndex }: { form: FormModel<NavFormV
   );
 }
 
-export const NavConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(function NavConfigForm(
-  { initialData, onDirtyChange },
-  ref,
-) {
+export function NavConfigForm({ initialData, onDirtyChange, ref }: ConfigFormProps) {
   const { form, reset } = useValidatedForm<NavFormValues>({
     schema: navFormSchema,
     defaultValues: { groups: defaultNavGroups(initialData) },
@@ -197,4 +194,4 @@ export const NavConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
       />
     </Form>
   );
-});
+}

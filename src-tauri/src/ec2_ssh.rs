@@ -22,7 +22,7 @@ fn store_lock() -> std::sync::MutexGuard<'static, ()> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Binding {
     pub tenant_id: String,
@@ -190,7 +190,7 @@ pub(crate) fn host_name_of(content: &str, host: &str) -> Option<String> {
     None
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Preview {
     pub ssh_host: String,
@@ -200,7 +200,7 @@ pub struct Preview {
     pub conflict: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncResult {
     pub ssh_host: String,
@@ -334,7 +334,7 @@ fn sync_at(
                 None => ssh_config::save(None, &next, &snapshot.revision, false),
             };
             match result {
-                Ok(saved) if saved.status == "saved" => Ok(()),
+                Ok(saved) if saved.status == ssh_config::SshConfigSaveStatus::Saved => Ok(()),
                 Ok(_) => Err("SSH 配置已被外部修改，请先到 SSH 配置页确认".to_string()),
                 Err(message) => Err(message),
             }
@@ -567,7 +567,7 @@ pub fn create_host(
     }
     let next = format!("{}{}", snapshot.content, block);
     let saved = ssh_config::save(None, &next, &snapshot.revision, false)?;
-    if saved.status != "saved" {
+    if saved.status != ssh_config::SshConfigSaveStatus::Saved {
         return Err("SSH 配置已被外部修改，请先到 SSH 配置页确认".to_string());
     }
     Ok(())

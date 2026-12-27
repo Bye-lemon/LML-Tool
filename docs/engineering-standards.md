@@ -89,6 +89,6 @@
 - 文档修改：跑 `npm run check:agent`，检查链接与格式，不重跑全量应用测试。
 - `src/` 或单个测试文件：`npm run test:affected` 用 Vitest 的 import 图选相关用例；零命中时脚本自动回退全量，不会静默通过。
 - 共享面改动（`src/components/ui/`、`src/types/`、`src/lib/generated/`、`src/lib/` 枢纽模块、`tests/setup.ts` 与测试夹具、测试配置）：同一脚本回退全量。子集只换本地反馈时间，不改变「PR 与发版跑全量分片」这条信任来源。
-- `src-tauri/`：跑 `cargo test --lib`；IPC 漂移由 `npm run ipc:check` 拦截，Rust 改动不触发前端全量。
+- `src-tauri/`：跑 `cargo test --lib`（含 `ipc_bindings::tests::bindings_are_current` 拦截 `tauri-specta` 漂移），Rust 改动不触发前端全量。
 - 类型检查与 lint 单独跑：选择器不覆盖类型错误和 lint 规则。
 - 构建只证明打包；视觉、原生窗口、真实网络、模型推理和云操作分别报告证据。

@@ -63,6 +63,7 @@ pub fn install() {
     }));
 
     #[cfg(windows)]
+    // SAFETY: `unhandled_exception_filter` is a valid extern "system" callback with static lifetime.
     unsafe {
         use windows::Win32::System::Diagnostics::Debug::SetUnhandledExceptionFilter;
         let _ = SetUnhandledExceptionFilter(Some(unhandled_exception_filter));

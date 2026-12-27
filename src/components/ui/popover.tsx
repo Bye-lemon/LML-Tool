@@ -50,79 +50,82 @@ function Popover({ children, ...props }: UIPopoverProps) {
 }
 Popover.displayName = "Popover";
 
-const PopoverTrigger = React.forwardRef<HTMLButtonElement, UIPopoverTriggerProps & { asChild?: boolean }>(
-  ({ asChild = false, children, ...props }, ref) => {
-    if (asChild && React.isValidElement(children)) {
-      return <UIPopoverTrigger {...props} ref={ref} render={children} />;
-    }
-    return (
-      <UIPopoverTrigger {...props} ref={ref}>
-        {children}
-      </UIPopoverTrigger>
-    );
-  },
-);
-PopoverTrigger.displayName = "PopoverTrigger";
+function PopoverTrigger({ asChild = false, children, ref, ...props }: UIPopoverTriggerProps & { asChild?: boolean }) {
+  if (asChild && React.isValidElement(children)) {
+    return <UIPopoverTrigger {...props} ref={ref} render={children} />;
+  }
+  return (
+    <UIPopoverTrigger {...props} ref={ref}>
+      {children}
+    </UIPopoverTrigger>
+  );
+}
 
 /** Radix-style anchor part: UI SDK positions against an `anchor` selector. */
-const PopoverAnchor = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<"div"> & { asChild?: boolean }>(
-  ({ asChild = false, children, ...props }, ref) => {
-    const context = React.useContext(PopoverAnchorContext);
-    const setHasAnchor = context?.setHasAnchor;
-    React.useEffect(() => {
-      setHasAnchor?.(true);
-      return () => setHasAnchor?.(false);
-    }, [setHasAnchor]);
-    const anchorAttrs = context ? { "data-popover-anchor": context.id } : {};
-    if (asChild && React.isValidElement(children)) {
-      const child = children as React.ReactElement<Record<string, unknown>>;
-      return <>{React.cloneElement(child, { ...props, ...anchorAttrs, ...child.props } as never)}</>;
-    }
-    return (
-      <div ref={ref} {...props} {...anchorAttrs}>
-        {children}
-      </div>
-    );
-  },
-);
-PopoverAnchor.displayName = "PopoverAnchor";
+function PopoverAnchor({
+  asChild = false,
+  children,
+  ref,
+  ...props
+}: React.ComponentProps<"div"> & { asChild?: boolean }) {
+  const context = React.useContext(PopoverAnchorContext);
+  const setHasAnchor = context?.setHasAnchor;
+  React.useEffect(() => {
+    setHasAnchor?.(true);
+    return () => setHasAnchor?.(false);
+  }, [setHasAnchor]);
+  const anchorAttrs = context ? { "data-popover-anchor": context.id } : {};
+  if (asChild && React.isValidElement(children)) {
+    const child = children as React.ReactElement<Record<string, unknown>>;
+    return <>{React.cloneElement(child, { ...props, ...anchorAttrs, ...child.props } as never)}</>;
+  }
+  return (
+    <div ref={ref} {...props} {...anchorAttrs}>
+      {children}
+    </div>
+  );
+}
 
-const PopoverContent = React.forwardRef<HTMLDivElement, UIPopoverContentProps>(
-  (
-    { className, align = "center", sideOffset = 4, collisionPadding = 16, anchor, initialFocus, onClick, ...props },
-    ref,
-  ) => {
-    const context = React.useContext(PopoverAnchorContext);
-    const contentRef = React.useRef<HTMLDivElement | null>(null);
-    const setRef = React.useCallback(
-      (node: HTMLDivElement | null) => {
-        contentRef.current = node;
-        if (typeof ref === "function") ref(node);
-        else if (ref) (ref as React.MutableRefObject<HTMLDivElement | null>).current = node;
-      },
-      [ref],
-    );
-    return (
-      <UIPopoverContent
-        ref={setRef}
-        align={align}
-        sideOffset={sideOffset}
-        collisionPadding={collisionPadding}
-        anchor={anchor ?? (context?.hasAnchor ? `[data-popover-anchor="${context.id}"]` : undefined)}
-        initialFocus={initialFocus ?? (() => radixAutoFocusTarget(contentRef.current))}
-        onClick={(event) => {
-          event.stopPropagation();
-          onClick?.(event);
-        }}
-        className={cn(
-          "windows-flyout bg-popover text-popover-foreground duration-ui ease-fluent z-[60] max-h-[var(--radix-popover-content-available-height)] w-72 max-w-[calc(100dvw-2rem)] origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-xl border p-4 shadow-[var(--shadow-popover)] transition-[opacity,transform] outline-none [--radix-popover-content-available-height:var(--available-height)] data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none",
-          className,
-        )}
-        {...props}
-      />
-    );
-  },
-);
-PopoverContent.displayName = "PopoverContent";
+function PopoverContent({
+  className,
+  align = "center",
+  sideOffset = 4,
+  collisionPadding = 16,
+  anchor,
+  initialFocus,
+  onClick,
+  ref,
+  ...props
+}: UIPopoverContentProps) {
+  const context = React.useContext(PopoverAnchorContext);
+  const contentRef = React.useRef<HTMLDivElement | null>(null);
+  const setRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      contentRef.current = node;
+      if (typeof ref === "function") ref(node);
+      else if (ref) (ref as React.RefObject<HTMLDivElement | null>).current = node;
+    },
+    [ref],
+  );
+  return (
+    <UIPopoverContent
+      ref={setRef}
+      align={align}
+      sideOffset={sideOffset}
+      collisionPadding={collisionPadding}
+      anchor={anchor ?? (context?.hasAnchor ? `[data-popover-anchor="${context.id}"]` : undefined)}
+      initialFocus={initialFocus ?? (() => radixAutoFocusTarget(contentRef.current))}
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick?.(event);
+      }}
+      className={cn(
+        "windows-flyout bg-popover text-popover-foreground duration-ui ease-fluent z-[60] max-h-[var(--radix-popover-content-available-height)] w-72 max-w-[calc(100dvw-2rem)] origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-xl border p-4 shadow-[var(--shadow-popover)] transition-[opacity,transform] outline-none [--radix-popover-content-available-height:var(--available-height)] data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
 
 export { Popover, PopoverTrigger, PopoverContent, PopoverAnchor };

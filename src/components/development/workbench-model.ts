@@ -1,6 +1,10 @@
 import { activeInstance } from "@/lib/development-workbench";
 import { installedVersionRows, type ManagedVersion } from "@/lib/development-versions";
-import type { WorkbenchFact, WorkbenchSource, WorkbenchTool } from "@/lib/generated/ipc-types";
+import type {
+  WorkbenchFact,
+  WorkbenchSource_Serialize as WorkbenchSource,
+  WorkbenchTool,
+} from "@/lib/generated/specta-bindings";
 
 /**
  * 开发环境页的归属模型：分组、工具角色、管理器与随宿主组件。

@@ -1,41 +1,38 @@
 //! 系统开机自启动（Windows 注册表 / 其它平台 auto-launch）。
 
+use crate::error::AppError;
 use tauri::AppHandle;
+use tauri_plugin_autostart::ManagerExt;
 
 #[tauri::command]
-pub fn sync_autostart(app: AppHandle, enable: bool) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| format!("无法定位程序路径: {e}"))?;
+pub fn sync_autostart(app: AppHandle, enable: bool) -> Result<(), AppError> {
+    let exe =
+        std::env::current_exe().map_err(|e| AppError::Io(format!("无法定位程序路径: {e}")))?;
     if !exe.exists() {
-        return Err(format!(
+        return Err(AppError::NotFound(format!(
             "找不到程序文件 {}，请使用已安装的正式版设置自启动",
             exe.display()
-        ));
+        )));
     }
     let app_name = app.package_info().name.clone();
-    let auto = auto_launch::AutoLaunchBuilder::new()
-        .set_app_name(&app_name)
-        .set_app_path(
-            exe.to_str()
-                .ok_or_else(|| "程序路径含无效字符".to_string())?,
-        )
-        .build()
-        .map_err(|e| format!("初始化自启动: {e}"))?;
-
-    let currently = auto.is_enabled().unwrap_or(false);
+    let autolaunch = app.autolaunch();
+    let currently = autolaunch.is_enabled().unwrap_or(false);
     if enable == currently {
         return Ok(());
     }
 
     if enable {
-        return auto.enable().map_err(|e| format!("启用自启动失败: {e}"));
+        return autolaunch
+            .enable()
+            .map_err(|e| AppError::Internal(format!("启用自启动失败: {e}")));
     }
 
-    auto.disable().or_else(|e| {
+    autolaunch.disable().or_else(|e| {
         let msg = e.to_string();
         if is_missing_autostart_target(&msg) {
-            force_clear_autostart(&app_name)
+            force_clear_autostart(&app_name).map_err(AppError::Io)
         } else {
-            Err(format!("关闭自启动失败: {msg}"))
+            Err(AppError::Internal(format!("关闭自启动失败: {msg}")))
         }
     })
 }

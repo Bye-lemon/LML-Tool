@@ -6,7 +6,7 @@ import { FormTextField } from "@/components/ui/form-text-field";
 import { BypassProfileEntries } from "@/components/proxy/BypassProfileEditor";
 import { Copy, Trash2 } from "@/components/ui/fluent-icons";
 import { STATE_COPY } from "@/lib/state-copy";
-import { forwardRef, useState } from "react";
+import { useState } from "react";
 
 import {
   ConfigDetailHeader,
@@ -18,14 +18,11 @@ import {
 import { nextUniqueId, parseProxyFormData, serializeProxyForm } from "./serialize";
 import { proxyFormSchema } from "./schemas";
 import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
-import type { ConfigFormHandle, ConfigFormProps } from "./types";
+import type { ConfigFormProps } from "./types";
 
 type ProxyCategory = "server" | "bypass";
 
-export const ProxyConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(function ProxyConfigForm(
-  { initialData, onDirtyChange },
-  ref,
-) {
+export function ProxyConfigForm({ initialData, onDirtyChange, ref }: ConfigFormProps) {
   const { form, reset } = useValidatedForm({
     schema: proxyFormSchema,
     defaultValues: parseProxyFormData(initialData),
@@ -282,4 +279,4 @@ export const ProxyConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(fun
       />
     </Form>
   );
-});
+}

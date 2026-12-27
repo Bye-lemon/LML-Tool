@@ -9,35 +9,36 @@ export interface PublicIpInfo {
 }
 
 export function getPublicIpInfo(): Promise<PublicIpInfo> {
-  return invoke("get_public_ip_info");
+  return wrapSpecta(spectaCommands.getPublicIpInfo());
 }
 export * from "./llm-benchmark";
 export * from "./model-resources";
 export * from "./podman-images";
 import { Channel } from "@tauri-apps/api/core";
 export * from "./development-workbench-api";
-import { invokeCommand as invoke } from "@/lib/command-error";
-import type { DownloadProgress, ThirdPartyLicenses } from "@/lib/generated/ipc-types";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import type { DownloadProgress, ThirdPartyLicenses } from "@/lib/generated/specta-bindings";
 import type { CodeStatsOptions, CodeStatsReport } from "@/types/code-stats";
 import type { TokenizerInfo, TokenizerSource, TokenResult } from "@/types/nlp";
 import { isTauriRuntime } from "@/lib/tools-constants";
 
 export function getCrashReportDir(): Promise<string> {
-  return invoke("crash_report_dir");
+  return wrapSpecta(spectaCommands.crashReportDir());
 }
 
 export async function revealInExplorer(path: string): Promise<void> {
-  await invoke("reveal_in_explorer", { path });
+  await wrapSpectaVoid(spectaCommands.revealInExplorer(path));
 }
 
 /** 读取随安装包分发的第三方库与许可证全文，由设置页在应用内直接展示。 */
 export async function getThirdPartyLicenses(): Promise<ThirdPartyLicenses> {
-  return invoke<ThirdPartyLicenses>("get_third_party_licenses");
+  return wrapSpecta(spectaCommands.getThirdPartyLicenses());
 }
 
 export async function setWindowBackdrop(dark: boolean, enabled: boolean): Promise<boolean> {
   if (!isTauriRuntime()) return false;
-  return invoke<boolean>("set_window_backdrop", { dark, enabled });
+  return wrapSpecta(spectaCommands.setWindowBackdrop(dark, enabled));
 }
 
 export interface SystemFontInfo {
@@ -56,12 +57,12 @@ export interface SystemFontInfo {
 
 export async function listSystemFonts(): Promise<SystemFontInfo[]> {
   if (!isTauriRuntime()) throw new Error("请在 Windows 桌面应用中选择系统字体");
-  return invoke("list_system_fonts");
+  return wrapSpecta(spectaCommands.listSystemFonts());
 }
 
 export async function scanCodeStats(options: CodeStatsOptions, jobId?: string): Promise<CodeStatsReport> {
   if (!isTauriRuntime()) throw new Error("请在桌面应用中统计本地目录的代码量。");
-  return invoke("scan_code_stats", { options, jobId });
+  return wrapSpecta(spectaCommands.scanCodeStats(options, jobId ?? null));
 }
 
 export interface CodeStatsProgress {
@@ -71,20 +72,20 @@ export interface CodeStatsProgress {
   cancelRequested: boolean;
 }
 export async function getCodeStatsProgress(jobId: string): Promise<CodeStatsProgress | null> {
-  return invoke("get_code_stats_progress", { jobId });
+  return wrapSpecta(spectaCommands.getCodeStatsProgress(jobId));
 }
 export async function cancelCodeStats(jobId: string): Promise<boolean> {
-  return invoke("cancel_code_stats", { jobId });
+  return wrapSpecta(spectaCommands.cancelCodeStats(jobId));
 }
 
 export type NetworkProxyConfig = { mode: "system" | "custom" | "direct"; address: string };
 export async function getNetworkProxy(): Promise<NetworkProxyConfig> {
   if (!isTauriRuntime()) throw new Error("请在桌面应用中配置网络代理。");
-  return invoke("get_network_proxy");
+  return wrapSpecta(spectaCommands.getNetworkProxy());
 }
 export async function setNetworkProxy(settings: NetworkProxyConfig): Promise<void> {
   if (!isTauriRuntime()) throw new Error("请在桌面应用中配置网络代理。");
-  return invoke("set_network_proxy", { settings });
+  return wrapSpectaVoid(spectaCommands.setNetworkProxy(settings));
 }
 
 function requireNlpDesktop() {
@@ -103,15 +104,15 @@ export interface NlpCacheMigrationPlan {
 }
 export async function getNlpCacheSettings(): Promise<NlpCacheSettings> {
   requireNlpDesktop();
-  return invoke("nlp_cache_settings");
+  return wrapSpecta(spectaCommands.nlpCacheSettings());
 }
 export async function previewNlpCacheMigration(directory: string): Promise<NlpCacheMigrationPlan> {
   requireNlpDesktop();
-  return invoke("nlp_preview_cache_migration", { directory });
+  return wrapSpecta(spectaCommands.nlpPreviewCacheMigration(directory));
 }
 export async function applyNlpCacheMigration(directory: string, digest: string): Promise<NlpCacheSettings> {
   requireNlpDesktop();
-  return invoke("nlp_apply_cache_migration", { directory, digest });
+  return wrapSpecta(spectaCommands.nlpApplyCacheMigration(directory, digest));
 }
 
 export async function loadTokenizer(
@@ -120,67 +121,118 @@ export async function loadTokenizer(
   onProgress?: (progress: TokenizerDownloadProgress) => void,
 ): Promise<TokenizerInfo> {
   requireNlpDesktop();
-  const channel = onProgress ? new Channel<TokenizerDownloadProgress>() : undefined;
-  if (channel && onProgress) channel.onmessage = onProgress;
-  return invoke("nlp_load_tokenizer", { model, source, onProgress: channel });
+  const channel = new Channel<TokenizerDownloadProgress>();
+  if (onProgress) channel.onmessage = onProgress;
+  return wrapSpecta(spectaCommands.nlpLoadTokenizer(model, source, channel));
 }
 export type TokenizerDownloadProgress = DownloadProgress;
 
 /// 取消正在进行的分词器加载：后端在分块下载、等缓存锁和 uv 转换三处检查这个标志。
 export async function cancelTokenizerLoad(): Promise<boolean> {
   requireNlpDesktop();
-  return invoke("nlp_cancel_tokenizer");
+  return wrapSpecta(spectaCommands.nlpCancelTokenizer());
 }
 export async function listTokenizers(): Promise<TokenizerInfo[]> {
   requireNlpDesktop();
-  return invoke("nlp_list_tokenizers");
+  return wrapSpecta(spectaCommands.nlpListTokenizers());
 }
 export async function encodeTokens(model: string, text: string, special: boolean): Promise<TokenResult> {
   requireNlpDesktop();
-  return invoke("nlp_encode", { model, text, special });
+  return wrapSpecta(spectaCommands.nlpEncode(model, text, special));
 }
 import type { GeneralSettingsPayload } from "@/types/settings";
 import type { NavGroupDto, WebstackMirrorPayloadDto } from "@/types/nav";
 /** 类型化 Tauri invoke 封装；页面应优先使用此模块而非直接 invoke。 */
 
 export async function readConfigFile(name: string): Promise<string> {
-  return invoke<string>("read_config_file", { name });
+  return wrapSpecta(spectaCommands.readConfigFile(name));
 }
 
 export async function writeConfigFile(name: string, content: string): Promise<void> {
-  return invoke("write_config_file", { name, content });
+  return wrapSpectaVoid(spectaCommands.writeConfigFile(name, content));
 }
 
 export async function listConfigSamples(): Promise<Array<{ id: string; content: string }>> {
-  return invoke("list_config_samples");
+  return wrapSpecta(spectaCommands.listConfigSamples());
 }
 
 export async function getGeneralSettings(): Promise<GeneralSettingsPayload> {
-  return invoke<GeneralSettingsPayload>("get_general_settings");
+  return wrapSpecta(spectaCommands.getGeneralSettings());
+}
+
+function toGeneralSettingsInput(cfg: GeneralSettingsPayload) {
+  return {
+    ...cfg,
+    close_behavior: cfg.close_behavior ?? "to_tray",
+    autostart_enabled: cfg.autostart_enabled ?? false,
+    start_minimized: cfg.start_minimized ?? false,
+  };
 }
 
 export async function updateGeneralSettings(cfg: GeneralSettingsPayload): Promise<void> {
-  return invoke("update_general_settings", { cfg });
+  return wrapSpectaVoid(spectaCommands.updateGeneralSettings(toGeneralSettingsInput(cfg)));
+}
+
+export interface LlmServiceDto {
+  label: string;
+  base_url: string;
+  api_key: string;
+  model: string;
+}
+
+export interface LlmRegistryDto {
+  active: string;
+  services: Record<string, LlmServiceDto>;
+}
+
+export interface VoiceProviderSettingsDto {
+  mode: "llm_service" | "custom";
+  llm_service_id: string;
+  base_url: string;
+  api_key: string;
+  model: string;
 }
 
 export async function getLlmSettings(): Promise<Record<string, unknown>> {
-  return invoke<Record<string, unknown>>("get_llm_settings");
+  return wrapSpecta(spectaCommands.getLlmSettings());
 }
 
 export async function saveLlmSettings(cfg: Record<string, unknown>): Promise<void> {
-  return invoke("save_llm_settings", { cfg });
+  return wrapSpectaVoid(spectaCommands.saveLlmSettings(cfg));
+}
+
+export async function getLlmRegistry(): Promise<LlmRegistryDto> {
+  return wrapSpecta(spectaCommands.getLlmRegistry());
+}
+
+export async function saveLlmRegistry(cfg: LlmRegistryDto): Promise<void> {
+  return wrapSpectaVoid(spectaCommands.saveLlmRegistry(cfg));
+}
+
+export async function getVoiceProviderSettings(): Promise<VoiceProviderSettingsDto> {
+  return wrapSpecta(spectaCommands.voiceInputGetProviderSettings()) as Promise<VoiceProviderSettingsDto>;
+}
+
+export async function saveVoiceProviderSettings(cfg: VoiceProviderSettingsDto): Promise<void> {
+  return wrapSpectaVoid(spectaCommands.voiceInputSaveProviderSettings(cfg));
+}
+
+export async function testVoiceProviderConnection(
+  cfg: VoiceProviderSettingsDto,
+): Promise<{ success?: boolean; detail?: string }> {
+  return wrapSpecta(spectaCommands.voiceInputTestProviderConnection(cfg));
 }
 
 export async function syncAutostart(enable: boolean): Promise<void> {
-  return invoke("sync_autostart", { enable });
+  await wrapSpectaVoid(spectaCommands.syncAutostart(enable));
 }
 
 export async function syncWebstackMirror(): Promise<unknown> {
-  return invoke("sync_webstack_mirror");
+  return wrapSpecta(spectaCommands.syncWebstackMirror());
 }
 
 export async function llmTestConnection(cfg: Record<string, unknown>): Promise<{ success?: boolean; detail?: string }> {
-  return invoke("llm_test_connection", { cfg });
+  return wrapSpecta(spectaCommands.llmTestConnection(cfg));
 }
 
 export interface ImageGenServiceSummaryDto {
@@ -220,63 +272,63 @@ export interface GeneratedImageDto {
 }
 
 export async function stageVisualImage(input: string): Promise<string> {
-  return invoke<string>("stage_visual_image", { input });
+  return wrapSpecta(spectaCommands.stageVisualImage(input));
 }
 
 export async function stageVisualImageBytes(bytes: Uint8Array): Promise<string> {
-  return invoke<string>("stage_visual_image_binary", bytes);
+  return wrapSpecta(spectaCommands.stageVisualImageBinary(bytes));
 }
 
 export async function getImageGenServices(): Promise<ImageGenServicesResponseDto> {
-  return invoke<ImageGenServicesResponseDto>("get_image_gen_services");
+  return wrapSpecta(spectaCommands.getImageGenServices());
 }
 
 export async function getMcpToolCategories(): Promise<
   Array<{ id: string; label: string; tools: Array<{ id: string; name: string; description: string }> }>
 > {
-  return invoke("get_mcp_tool_categories");
+  return wrapSpecta(spectaCommands.getMcpToolCategories());
 }
 
 export async function saveMcpSettingsAndRestart(cfg: GeneralSettingsPayload): Promise<void> {
-  return invoke("save_mcp_settings_and_restart", { cfg });
+  return wrapSpectaVoid(spectaCommands.saveMcpSettingsAndRestart(toGeneralSettingsInput(cfg)));
 }
 
 export async function loadEc2Config(): Promise<Array<{ tenant_id: string; aws: { alias: string; region: string } }>> {
-  return invoke("load_ec2_config");
+  return wrapSpecta(spectaCommands.loadEc2Config());
 }
 
 export async function listEc2Instances(
   tenantId: string,
 ): Promise<Array<{ key: string; id: string; alias: string; type: string; state: string; ip: string }>> {
-  return invoke("list_ec2_instances", { tenantId });
+  return wrapSpecta(spectaCommands.listEc2Instances(tenantId));
 }
 
 export async function getEc2InstanceDetail(tenantId: string, instanceId: string): Promise<unknown> {
-  return invoke("get_ec2_instance_detail", { tenantId, instanceId });
+  return wrapSpecta(spectaCommands.getEc2InstanceDetail(tenantId, instanceId));
 }
 
 export async function startEc2Instance(tenantId: string, instanceId: string): Promise<void> {
-  return invoke("start_ec2_instance", { tenantId, instanceId });
+  return wrapSpectaVoid(spectaCommands.startEc2Instance(tenantId, instanceId));
 }
 
 export async function stopEc2Instance(tenantId: string, instanceId: string, force: boolean): Promise<void> {
-  return invoke("stop_ec2_instance", { tenantId, instanceId, force });
+  return wrapSpectaVoid(spectaCommands.stopEc2Instance(tenantId, instanceId, force));
 }
 
 export async function rebootEc2Instance(tenantId: string, instanceId: string): Promise<void> {
-  return invoke("reboot_ec2_instance", { tenantId, instanceId });
+  return wrapSpectaVoid(spectaCommands.rebootEc2Instance(tenantId, instanceId));
 }
 
 export async function loadEnvConfig<T = unknown>(): Promise<T> {
-  return invoke<T>("load_env_config");
+  return wrapSpecta(spectaCommands.loadEnvConfig()) as Promise<T>;
 }
 
 export async function getEnvStates<T = unknown>(): Promise<T> {
-  return invoke<T>("get_env_states");
+  return wrapSpecta(spectaCommands.getEnvStates()) as Promise<T>;
 }
 
 export async function applyEnvProfile(manager: string, profileId: string): Promise<string> {
-  return invoke<string>("apply_env_profile", { manager, profileId });
+  return wrapSpecta(spectaCommands.applyEnvProfile(manager, profileId));
 }
 
 export interface ServerProfileDto {
@@ -326,15 +378,15 @@ export interface ProxyApplySettings {
 }
 
 export async function loadProxyConfig(): Promise<ProxyConfigDto> {
-  return invoke<ProxyConfigDto>("load_proxy_config");
+  return wrapSpecta(spectaCommands.loadProxyConfig());
 }
 
 export async function getCurrentProxyState(): Promise<ProxyStateDto | null> {
-  return invoke<ProxyStateDto>("get_current_proxy_state");
+  return wrapSpecta(spectaCommands.getCurrentProxyState());
 }
 
 export async function disableProxy(): Promise<string> {
-  return invoke<string>("disable_proxy");
+  return wrapSpecta(spectaCommands.disableProxy());
 }
 
 export async function applyProxy(
@@ -343,7 +395,7 @@ export async function applyProxy(
   bypassLocal: boolean,
   settings?: ProxyApplySettings,
 ): Promise<string> {
-  return invoke<string>("apply_proxy", { serverProfileId, bypassProfileIds, bypassLocal, settings });
+  return wrapSpecta(spectaCommands.applyProxy(serverProfileId, bypassProfileIds, bypassLocal, settings ?? null));
 }
 
 export interface NetworkConfigDto {
@@ -360,7 +412,7 @@ export interface NetworkConfigDto {
 }
 
 export async function loadNetworkConfig(): Promise<NetworkConfigDto | null> {
-  return invoke<NetworkConfigDto>("load_network_config");
+  return wrapSpecta(spectaCommands.loadNetworkConfig()) as Promise<NetworkConfigDto | null>;
 }
 
 export interface NetworkInterfaceDetails {
@@ -371,15 +423,15 @@ export interface NetworkInterfaceDetails {
   dns: string[];
 }
 export async function getNetworkInterfaceDetails(): Promise<NetworkInterfaceDetails[]> {
-  return invoke("get_network_interface_details");
+  return wrapSpecta(spectaCommands.getNetworkInterfaceDetails());
 }
 
 export async function listNetworkInterfaces(): Promise<string[]> {
-  return invoke<string[]>("list_network_interfaces");
+  return wrapSpecta(spectaCommands.listNetworkInterfaces());
 }
 
 export async function isProcessElevated(): Promise<boolean> {
-  return invoke<boolean>("is_process_elevated");
+  return wrapSpecta(spectaCommands.isProcessElevated());
 }
 
 export interface NetworkPreviewDto {
@@ -396,7 +448,7 @@ export interface NetworkPreviewDto {
 }
 
 export async function previewNetworkProfile(profileId: string, interfaceOverride: string): Promise<NetworkPreviewDto> {
-  return invoke("preview_network_profile", { profileId, interfaceOverride });
+  return wrapSpecta(spectaCommands.previewNetworkProfile(profileId, interfaceOverride)) as Promise<NetworkPreviewDto>;
 }
 
 export async function applyNetworkProfile(
@@ -404,23 +456,23 @@ export async function applyNetworkProfile(
   interfaceOverride: string,
   expectedPreview: string,
 ): Promise<string> {
-  return invoke<string>("apply_network_profile", { profileId, interfaceOverride, expectedPreview });
+  return wrapSpecta(spectaCommands.applyNetworkProfile(profileId, interfaceOverride, expectedPreview));
 }
 
 export async function loadNavConfig<T = NavGroupDto[]>(): Promise<T> {
-  return invoke<T>("load_nav_config");
+  return wrapSpecta(spectaCommands.loadNavConfig()) as Promise<T>;
 }
 
 export async function loadWebstackMirrorCache<T = WebstackMirrorPayloadDto>(): Promise<T> {
-  return invoke<T>("load_webstack_mirror_cache");
+  return wrapSpecta(spectaCommands.loadWebstackMirrorCache()) as Promise<T>;
 }
 
 export async function openUrl(url: string): Promise<void> {
-  return invoke("open_url", { url });
+  return wrapSpectaVoid(spectaCommands.openUrl(url));
 }
 
 export async function cacheWebstackLogo(url: string): Promise<string> {
-  return invoke<string>("cache_webstack_logo", { url });
+  return wrapSpecta(spectaCommands.cacheWebstackLogo(url));
 }
 
 export interface BackupSectionDefDto {
@@ -454,7 +506,7 @@ export interface ImportBackupResultDto {
 }
 
 export async function listConfigBackupSections(): Promise<BackupSectionDefDto[]> {
-  return invoke<BackupSectionDefDto[]>("list_config_backup_sections");
+  return wrapSpecta(spectaCommands.listConfigBackupSections()) as unknown as Promise<BackupSectionDefDto[]>;
 }
 
 export async function exportConfigBackup(args: {
@@ -463,11 +515,13 @@ export async function exportConfigBackup(args: {
   sections: string[];
   frontend_prefs?: Record<string, string>;
 }): Promise<void> {
-  return invoke("export_config_backup", args);
+  return wrapSpectaVoid(
+    spectaCommands.exportConfigBackup(args.path, args.password, args.sections, args.frontend_prefs ?? null),
+  );
 }
 
 export async function previewConfigBackup(args: { path: string; password: string }): Promise<BackupPreviewDto> {
-  return invoke<BackupPreviewDto>("preview_config_backup", args);
+  return wrapSpecta(spectaCommands.previewConfigBackup(args.path, args.password));
 }
 
 export async function importConfigBackup(args: {
@@ -476,11 +530,11 @@ export async function importConfigBackup(args: {
   mode: string;
   sections: string[];
 }): Promise<ImportBackupResultDto> {
-  return invoke<ImportBackupResultDto>("import_config_backup", args);
+  return wrapSpecta(spectaCommands.importConfigBackup(args.path, args.password, args.mode, args.sections));
 }
 
 export async function generateMcpAuthToken(): Promise<string> {
-  return invoke<string>("generate_mcp_auth_token");
+  return wrapSpecta(spectaCommands.generateMcpAuthToken());
 }
 
 export interface SkillIntegrationTargetDto {
@@ -498,27 +552,27 @@ export interface IntegrationTargetDto {
 }
 
 export async function getSkillIntegrationTargets(): Promise<SkillIntegrationTargetDto[]> {
-  return invoke<SkillIntegrationTargetDto[]>("get_skill_integration_targets");
+  return wrapSpecta(spectaCommands.getSkillIntegrationTargets());
 }
 
 export async function getIntegrationTargets(): Promise<IntegrationTargetDto[]> {
-  return invoke<IntegrationTargetDto[]>("get_integration_targets");
+  return wrapSpecta(spectaCommands.getIntegrationTargets());
 }
 
 export async function skillIntegrationApply(agentId: string): Promise<void> {
-  return invoke("skill_integration_apply", { agentId });
+  return wrapSpectaVoid(spectaCommands.skillIntegrationApply(agentId));
 }
 
 export async function skillIntegrationRemove(agentId: string): Promise<void> {
-  return invoke("skill_integration_remove", { agentId });
+  return wrapSpectaVoid(spectaCommands.skillIntegrationRemove(agentId));
 }
 
 export async function integrationApply(agentId: string): Promise<void> {
-  return invoke("integration_apply", { agentId });
+  return wrapSpectaVoid(spectaCommands.integrationApply(agentId));
 }
 
 export async function integrationRemove(agentId: string): Promise<void> {
-  return invoke("integration_remove", { agentId });
+  return wrapSpectaVoid(spectaCommands.integrationRemove(agentId));
 }
 
 export interface Base64DecodePreviewDto {
@@ -530,39 +584,39 @@ export interface Base64DecodePreviewDto {
 }
 
 export async function syncFileReadAllowlist(path: string): Promise<void> {
-  return invoke("sync_file_read_allowlist", { path });
+  return wrapSpectaVoid(spectaCommands.syncFileReadAllowlist(path));
 }
 
 export async function syncFileSaveAllowlist(path: string): Promise<void> {
-  return invoke("sync_file_save_allowlist", { path });
+  return wrapSpectaVoid(spectaCommands.syncFileSaveAllowlist(path));
 }
 
 export async function encodeFileAsBase64(path: string, withMime: boolean): Promise<string> {
-  return invoke<string>("encode_file_as_base64", { path, withMime });
+  return wrapSpecta(spectaCommands.encodeFileAsBase64(path, withMime));
 }
 
 export async function readFileAsText(path: string): Promise<string> {
-  return invoke<string>("read_file_as_text", { path });
+  return wrapSpecta(spectaCommands.readFileAsText(path));
 }
 
-export async function pickFileForBase64(): Promise<string | { path?: string }> {
-  return invoke<string | { path?: string }>("pick_file_for_base64");
+export async function pickFileForBase64(): Promise<string | null> {
+  return wrapSpecta(spectaCommands.pickFileForBase64());
 }
 
 export async function inspectBase64Payload(input: string): Promise<Base64DecodePreviewDto> {
-  return invoke<Base64DecodePreviewDto>("inspect_base64_payload", { input });
+  return wrapSpecta(spectaCommands.inspectBase64Payload(input));
 }
 
 export async function pickSaveFileForDecode(suggestedName: string): Promise<string | null> {
-  return invoke<string | null>("pick_save_file_for_decode", { suggestedName });
+  return wrapSpecta(spectaCommands.pickSaveFileForDecode(suggestedName));
 }
 
 export async function writeTextToFile(content: string, path: string): Promise<void> {
-  return invoke("write_text_to_file", { content, path });
+  await wrapSpecta(spectaCommands.writeTextToFile(content, path));
 }
 
 export async function writeBase64ToFile(input: string, path: string): Promise<{ size_bytes?: number }> {
-  return invoke<{ size_bytes?: number }>("write_base64_to_file", { input, path });
+  return wrapSpecta(spectaCommands.writeBase64ToFile(input, path));
 }
 
 export interface AuditLogEntryDto {
@@ -603,35 +657,35 @@ export interface CredentialKeyStatusDto {
 }
 
 export async function listOperationLogs(limit = 100): Promise<AuditLogEntryDto[]> {
-  return invoke<AuditLogEntryDto[]>("list_operation_logs", { limit });
+  return wrapSpecta(spectaCommands.listOperationLogs(limit)) as Promise<AuditLogEntryDto[]>;
 }
 
 export async function getHealthStatus(): Promise<HealthStatusDto> {
-  return invoke<HealthStatusDto>("get_health_status");
+  return wrapSpecta(spectaCommands.getHealthStatus());
 }
 
 export async function getCredentialStatus(): Promise<CredentialKeyStatusDto[]> {
-  return invoke<CredentialKeyStatusDto[]>("get_credential_status");
+  return wrapSpecta(spectaCommands.getCredentialStatus());
 }
 
 export async function exportDiagnosticBundle(path: string): Promise<string> {
-  return invoke<string>("export_diagnostic_bundle", { path });
+  return wrapSpecta(spectaCommands.exportDiagnosticBundle(path));
 }
 
 export async function consumeStartupNavigation(): Promise<string | null> {
-  return invoke<string | null>("consume_startup_navigation");
+  return wrapSpecta(spectaCommands.consumeStartupNavigation());
 }
 
 export async function consumeStartupOpenUrl(): Promise<string | null> {
-  return invoke<string | null>("consume_startup_open_url");
+  return wrapSpecta(spectaCommands.consumeStartupOpenUrl());
 }
 
 export async function listPortListeners(): Promise<import("@/types/ports").PortListenerDto[]> {
-  return invoke("list_port_listeners_cmd");
+  return wrapSpecta(spectaCommands.listPortListenersCmd());
 }
 
 export async function lookupPort(port: number): Promise<import("@/types/ports").PortLookupDto> {
-  return invoke("lookup_port_cmd", { port });
+  return wrapSpecta(spectaCommands.lookupPortCmd(port));
 }
 
 export async function killPortProcess(
@@ -639,11 +693,15 @@ export async function killPortProcess(
   force: boolean,
   confirmToken: string,
 ): Promise<import("@/types/ports").KillProcessResultDto> {
-  return invoke("kill_port_process_cmd", { pid, force, confirmToken });
+  return wrapSpecta(spectaCommands.killPortProcessCmd(pid, force, confirmToken));
 }
 
 export async function previewKillPortProcess(
   listener: import("@/types/ports").PortListenerDto,
 ): Promise<import("@/types/ports").KillProcessPreviewDto> {
-  return invoke("preview_kill_port_process_cmd", { listener });
+  return wrapSpecta(spectaCommands.previewKillPortProcessCmd(listener));
+}
+
+export async function syncDesktopDestinations(entries: Array<{ label: string; route: string }>): Promise<void> {
+  return wrapSpectaVoid(spectaCommands.syncDesktopDestinations(entries));
 }

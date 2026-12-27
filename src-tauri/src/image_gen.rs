@@ -34,7 +34,7 @@ fn http_client() -> &'static reqwest::Client {
     CLIENT.get_or_init(|| client_builder().build().expect("image gen reqwest client"))
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, specta::Type)]
 pub struct ImageGenSettings {
     #[serde(default)]
     pub active: String,
@@ -42,7 +42,7 @@ pub struct ImageGenSettings {
     pub services: HashMap<String, ImageGenService>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, specta::Type)]
 pub struct ImageGenService {
     #[serde(default)]
     pub label: String,
@@ -54,7 +54,7 @@ pub struct ImageGenService {
     pub model: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct ImageGenServiceSummary {
     pub id: String,
     pub label: String,
@@ -62,13 +62,13 @@ pub struct ImageGenServiceSummary {
     pub base_url: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct ImageGenServicesResponse {
     pub active: String,
     pub services: Vec<ImageGenServiceSummary>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct ImageGenRequest {
     pub service_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -85,7 +85,7 @@ pub struct ImageGenRequest {
     pub output_format: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct ImageEditRequest {
     pub service_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -104,7 +104,7 @@ pub struct ImageEditRequest {
     pub output_format: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct GeneratedImage {
     pub b64: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

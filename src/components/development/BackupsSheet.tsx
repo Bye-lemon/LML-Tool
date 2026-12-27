@@ -12,7 +12,7 @@ import { STATE_COPY } from "@/lib/state-copy";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { developmentKeys } from "@/hooks/useDevelopmentWorkbench";
 import * as api from "@/lib/development-workbench-api";
-import type { WorkbenchConfigBackup, WorkbenchSourceLayersPlan } from "@/lib/generated/ipc-types";
+import type { WorkbenchConfigBackup, WorkbenchSourceLayersPlan } from "@/lib/generated/specta-bindings";
 
 const LAYER_LABEL: Record<string, string> = {
   file: "用户配置文件",

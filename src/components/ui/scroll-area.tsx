@@ -29,6 +29,7 @@ type ScrollAreaProps = Omit<React.ComponentProps<typeof UIScrollArea>, "classNam
   /** Applied to the native scrolling viewport, where focus and keyboard scrolling happen. */
   viewportClassName?: string;
   viewportRef?: React.Ref<HTMLDivElement>;
+  ref?: React.Ref<HTMLDivElement>;
 };
 
 /**
@@ -48,58 +49,54 @@ function splitFocusClasses(className?: string): { root: string; viewport: string
   return { root: root.join(" "), viewport: viewport.join(" ") };
 }
 
-const ScrollArea = React.forwardRef<HTMLDivElement, ScrollAreaProps>(
-  (
-    {
-      className,
-      children,
-      type,
-      viewportClassName,
-      viewportRef,
-      role,
-      tabIndex,
-      "aria-label": ariaLabel,
-      "aria-labelledby": ariaLabelledBy,
-      "aria-describedby": ariaDescribedBy,
-      ...props
-    },
-    ref,
-  ) => {
-    const always = useAlwaysVisibleScrollbars();
-    const classes = splitFocusClasses(className);
-    return (
-      <UIScrollArea
-        ref={ref}
-        type={always ? "always" : (type ?? "hover")}
-        className={cn("relative overflow-hidden", classes.root)}
-        {...props}
+function ScrollArea({
+  className,
+  children,
+  type,
+  viewportClassName,
+  viewportRef,
+  role,
+  tabIndex,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  "aria-describedby": ariaDescribedBy,
+  ref,
+  ...props
+}: ScrollAreaProps) {
+  const always = useAlwaysVisibleScrollbars();
+  const classes = splitFocusClasses(className);
+  return (
+    <UIScrollArea
+      ref={ref}
+      type={always ? "always" : (type ?? "hover")}
+      className={cn("relative overflow-hidden", classes.root)}
+      {...props}
+    >
+      <ScrollAreaViewport
+        ref={viewportRef}
+        role={role}
+        tabIndex={tabIndex}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
+        className={cn("scroll-area-inset-focus h-full w-full rounded-[inherit]", classes.viewport, viewportClassName)}
       >
-        <ScrollAreaViewport
-          ref={viewportRef}
-          role={role}
-          tabIndex={tabIndex}
-          aria-label={ariaLabel}
-          aria-labelledby={ariaLabelledBy}
-          aria-describedby={ariaDescribedBy}
-          className={cn("scroll-area-inset-focus h-full w-full rounded-[inherit]", classes.viewport, viewportClassName)}
-        >
-          <ScrollAreaContent>{children}</ScrollAreaContent>
-        </ScrollAreaViewport>
-        <ScrollBar />
-        <ScrollAreaCorner />
-      </UIScrollArea>
-    );
-  },
-);
-ScrollArea.displayName = "ScrollArea";
+        <ScrollAreaContent>{children}</ScrollAreaContent>
+      </ScrollAreaViewport>
+      <ScrollBar />
+      <ScrollAreaCorner />
+    </UIScrollArea>
+  );
+}
 
 type ScrollBarProps = Omit<React.ComponentProps<typeof ScrollAreaScrollbar>, "className" | "orientation"> & {
   className?: string;
   orientation?: "horizontal" | "vertical";
+  ref?: React.Ref<HTMLDivElement>;
 };
 
-const ScrollBar = React.forwardRef<HTMLDivElement, ScrollBarProps>(
-  ({ className, orientation = "vertical", ...props }, ref) => (
+function ScrollBar({ className, orientation = "vertical", ref, ...props }: ScrollBarProps) {
+  return (
     <ScrollAreaScrollbar
       ref={ref}
       orientation={orientation}
@@ -113,8 +110,7 @@ const ScrollBar = React.forwardRef<HTMLDivElement, ScrollBarProps>(
     >
       <ScrollAreaThumb className="bg-muted-foreground/60 hover:bg-foreground/70 relative flex-1 rounded-full" />
     </ScrollAreaScrollbar>
-  ),
-);
-ScrollBar.displayName = "ScrollBar";
+  );
+}
 
 export { ScrollArea, ScrollBar };

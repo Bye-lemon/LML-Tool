@@ -6,10 +6,11 @@ type SeparatorProps = Omit<React.ComponentProps<typeof UISeparator>, "className"
   className?: string;
   orientation?: "horizontal" | "vertical";
   decorative?: boolean;
+  ref?: React.Ref<HTMLDivElement>;
 };
 
-const Separator = React.forwardRef<HTMLDivElement, SeparatorProps>(
-  ({ className, orientation = "horizontal", decorative = true, ...props }, ref) => (
+function Separator({ className, orientation = "horizontal", decorative = true, ref, ...props }: SeparatorProps) {
+  return (
     <UISeparator
       ref={ref}
       decorative={decorative}
@@ -21,8 +22,7 @@ const Separator = React.forwardRef<HTMLDivElement, SeparatorProps>(
       )}
       {...props}
     />
-  ),
-);
-Separator.displayName = "Separator";
+  );
+}
 
 export { Separator };

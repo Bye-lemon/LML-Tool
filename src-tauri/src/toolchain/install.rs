@@ -1,44 +1,18 @@
 //! 白名单工具安装（Phase 4）。
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
-use sha2::{Digest, Sha256};
+use std::time::Duration;
 
 use super::detect::{run_command_timeout, run_command_timeout_env};
 use super::dto::InstallResultDto;
 
-const CONFIRM_BUCKET_SECS: u64 = 300;
+const CONFIRM_SCOPE: &str = "toolchain-install";
 
 pub fn generate_install_confirm_token(tool: &str) -> String {
-    let bucket = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-        / CONFIRM_BUCKET_SECS;
-    let payload = format!("lml-tool-install-{tool}-{bucket}");
-    let hash = Sha256::digest(payload.as_bytes());
-    format!("{:x}", crate::hash::hexd(hash))
+    crate::confirm_token::issue(CONFIRM_SCOPE, tool).unwrap_or_default()
 }
 
 pub fn verify_install_confirm_token(tool: &str, token: &str) -> bool {
-    if token.is_empty() {
-        return false;
-    }
-    let current = generate_install_confirm_token(tool);
-    if token == current {
-        return true;
-    }
-    let bucket = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-        / CONFIRM_BUCKET_SECS;
-    let prev_payload = format!("lml-tool-install-{tool}-{}", bucket.saturating_sub(1));
-    let prev_hash = format!(
-        "{:x}",
-        crate::hash::hexd(Sha256::digest(prev_payload.as_bytes()))
-    );
-    token == prev_hash
+    crate::confirm_token::consume(CONFIRM_SCOPE, tool, token).is_ok()
 }
 
 pub fn assert_install_confirmed(

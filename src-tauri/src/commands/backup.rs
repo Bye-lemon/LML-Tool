@@ -6,6 +6,7 @@ use crate::backup::{
     import_backup_from_path, preview_backup, ConfigBackupImportMode, ConfigBackupImportResult,
     ConfigBackupPreview,
 };
+use crate::error::AppError;
 
 #[tauri::command]
 pub fn list_config_backup_sections() -> Vec<serde_json::Value> {
@@ -26,7 +27,7 @@ pub async fn export_config_backup(
     password: String,
     sections: Vec<String>,
     frontend_prefs: Option<BTreeMap<String, String>>,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     crate::blocking::run(move || {
         export_backup_with_frontend_prefs(
             Path::new(&path),
@@ -35,15 +36,20 @@ pub async fn export_config_backup(
             frontend_prefs.as_ref(),
         )
     })
-    .await?
+    .await
+    .map_err(AppError::Internal)?
+    .map_err(AppError::Io)
 }
 
 #[tauri::command]
 pub async fn preview_config_backup(
     path: String,
     password: String,
-) -> Result<ConfigBackupPreview, String> {
-    crate::blocking::run(move || preview_backup(Path::new(&path), &password)).await?
+) -> Result<ConfigBackupPreview, AppError> {
+    crate::blocking::run(move || preview_backup(Path::new(&path), &password))
+        .await
+        .map_err(AppError::Internal)?
+        .map_err(AppError::InvalidInput)
 }
 
 #[tauri::command]
@@ -52,7 +58,7 @@ pub async fn import_config_backup(
     password: String,
     mode: String,
     sections: Vec<String>,
-) -> Result<ConfigBackupImportResult, String> {
+) -> Result<ConfigBackupImportResult, AppError> {
     let import_mode = match mode.trim().to_lowercase().as_str() {
         "replace" => ConfigBackupImportMode::Replace,
         _ => ConfigBackupImportMode::Merge,
@@ -60,7 +66,9 @@ pub async fn import_config_backup(
     crate::blocking::run(move || {
         import_backup_from_path(Path::new(&path), &password, import_mode, &sections)
     })
-    .await?
+    .await
+    .map_err(AppError::Internal)?
+    .map_err(AppError::Io)
 }
 
 pub fn cli_export_config_backup(

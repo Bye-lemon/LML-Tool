@@ -6,7 +6,10 @@ use crate::network;
 use crate::paths::network_config_path;
 
 #[tauri::command]
-pub fn load_network_config() -> Result<crate::dto::NetworkConfigDto, String> {
+pub fn load_network_config() -> Result<crate::dto::NetworkConfigDto, crate::error::AppError> {
+    load_network_config_cmd_inner().map_err(crate::error::AppError::Internal)
+}
+fn load_network_config_cmd_inner() -> Result<crate::dto::NetworkConfigDto, String> {
     network::load_network_config(&network_config_path()).map_err(|e| e.to_string())
 }
 
@@ -55,18 +58,37 @@ pub fn run_apply_network_and_exit(
 }
 
 #[tauri::command]
-pub async fn list_network_interfaces() -> Result<Vec<String>, String> {
+pub async fn list_network_interfaces() -> Result<Vec<String>, crate::error::AppError> {
+    list_network_interfaces_cmd_inner()
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn list_network_interfaces_cmd_inner() -> Result<Vec<String>, String> {
     crate::blocking::run(network::list_network_interfaces).await?
 }
 
 #[tauri::command]
-pub async fn get_network_interface_details() -> Result<Vec<network::NetworkInterfaceDetails>, String>
-{
+pub async fn get_network_interface_details(
+) -> Result<Vec<network::NetworkInterfaceDetails>, crate::error::AppError> {
+    get_network_interface_details_cmd_inner()
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn get_network_interface_details_cmd_inner(
+) -> Result<Vec<network::NetworkInterfaceDetails>, String> {
     crate::blocking::run(network::network_interface_details).await?
 }
 
 #[tauri::command]
 pub async fn preview_network_profile(
+    profile_id: String,
+    interface_override: String,
+) -> Result<network::NetworkPreview, crate::error::AppError> {
+    preview_network_profile_cmd_inner(profile_id, interface_override)
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn preview_network_profile_cmd_inner(
     profile_id: String,
     interface_override: String,
 ) -> Result<network::NetworkPreview, String> {
@@ -78,6 +100,15 @@ pub async fn preview_network_profile(
 
 #[tauri::command]
 pub async fn apply_network_profile(
+    profile_id: String,
+    interface_override: Option<String>,
+    expected_preview: String,
+) -> Result<String, crate::error::AppError> {
+    apply_network_profile_cmd_inner(profile_id, interface_override, expected_preview)
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn apply_network_profile_cmd_inner(
     profile_id: String,
     interface_override: Option<String>,
     expected_preview: String,
@@ -184,6 +215,7 @@ pub fn apply_network_profile_windows(
         ..Default::default()
     };
     // The executable and argument buffers remain live until ShellExecuteExW returns.
+    // SAFETY: COM apartment initialization/uninitialization is balanced within this function on the current thread.
     unsafe {
         use windows::Win32::{
             Foundation::RPC_E_CHANGED_MODE,
@@ -268,7 +300,12 @@ mod network_elevation_tests {
 }
 
 #[tauri::command]
-pub async fn is_process_elevated() -> Result<bool, String> {
+pub async fn is_process_elevated() -> Result<bool, crate::error::AppError> {
+    is_process_elevated_cmd_inner()
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn is_process_elevated_cmd_inner() -> Result<bool, String> {
     let result = crate::blocking::run(|| {
         #[cfg(target_os = "windows")]
         {
@@ -277,6 +314,7 @@ pub async fn is_process_elevated() -> Result<bool, String> {
                 Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY},
                 System::Threading::{GetCurrentProcess, OpenProcessToken},
             };
+            // SAFETY: Opens the current process token, reads `TOKEN_ELEVATION` into a matching stack local, and closes the token.
             unsafe {
                 let mut token = HANDLE::default();
                 OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)

@@ -20,14 +20,10 @@ pub fn validated_url(value: &str) -> Result<String, String> {
 pub async fn test_download(value: String) -> Result<WorkbenchDownloadTest, String> {
     let url = validated_url(value.trim())?;
     let started = Instant::now();
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .connect_timeout(Duration::from_secs(8))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = crate::http_client::no_redirect()?;
     let response = client
         .get(&url)
+        .timeout(Duration::from_secs(20))
         .header(reqwest::header::RANGE, "bytes=0-1023")
         .send()
         .await;

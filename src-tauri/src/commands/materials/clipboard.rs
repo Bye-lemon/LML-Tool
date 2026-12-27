@@ -128,6 +128,7 @@ pub(super) fn write_png(owner: usize, image: &CopyImage) -> Result<(), String> {
     impl Drop for Memory {
         fn drop(&mut self) {
             if let Some(handle) = self.0 {
+                // SAFETY: `handle` is owned by this struct and only freed if `SetClipboardData` has not taken ownership.
                 unsafe {
                     let _ = GlobalFree(Some(handle));
                 }
@@ -137,6 +138,7 @@ pub(super) fn write_png(owner: usize, image: &CopyImage) -> Result<(), String> {
     impl Memory {
         fn new(bytes: &[u8]) -> Result<Self, String> {
             // Owned, movable allocation; release on every failure before transfer.
+            // SAFETY: Allocates movable global memory for clipboard transfer; freed on drop unless ownership transfers.
             unsafe {
                 let memory = Self(Some(
                     GlobalAlloc(GMEM_MOVEABLE, bytes.len()).map_err(|e| e.to_string())?,
@@ -152,6 +154,7 @@ pub(super) fn write_png(owner: usize, image: &CopyImage) -> Result<(), String> {
             }
         }
         fn transfer(mut self, format: u32) -> Result<(), String> {
+            // SAFETY: Clipboard is open and `self.0` holds a valid movable HGLOBAL populated with image bytes.
             unsafe {
                 SetClipboardData(format, Some(HANDLE(self.0.unwrap().0)))
                     .map_err(|e| format!("写入剪贴板失败：{e}"))?;
@@ -163,6 +166,7 @@ pub(super) fn write_png(owner: usize, image: &CopyImage) -> Result<(), String> {
     struct Clipboard;
     impl Drop for Clipboard {
         fn drop(&mut self) {
+            // SAFETY: Balances the successful `OpenClipboard` call owned by this guard.
             unsafe {
                 let _ = CloseClipboard();
             }
@@ -170,6 +174,7 @@ pub(super) fn write_png(owner: usize, image: &CopyImage) -> Result<(), String> {
     }
     let png_memory = Memory::new(&image.png)?;
     let dib_memory = Memory::new(&image.dib)?;
+    // SAFETY: `w!("PNG")` is a static NUL-terminated UTF-16 string.
     unsafe {
         let format = RegisterClipboardFormatW(w!("PNG"));
         if format == 0 {

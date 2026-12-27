@@ -1,4 +1,5 @@
-import { invokeCommand } from "./command-error";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta } from "@/lib/command-error";
 export interface StorePackage {
   identity: string;
   version: string;
@@ -40,17 +41,13 @@ export function hasStoreUpdate(f: StoreFavorite) {
 }
 export type StoreChannel = "official" | "rg-adguard";
 export const storeQuery = (input: string, architecture: string, channel: StoreChannel = "official") =>
-  invokeCommand<StoreProduct>("store_query", { input, architecture, channel });
-export const storeFavorites = () => invokeCommand<StoreFavorite[]>("store_favorites");
+  wrapSpecta(spectaCommands.storeQuery(input, architecture, channel));
+export const storeFavorites = () => wrapSpecta(spectaCommands.storeFavorites());
 export const storeFavoriteAdd = (input: string, architecture: string) =>
-  invokeCommand<StoreFavorite[]>("store_favorite_add", { input, architecture });
+  wrapSpecta(spectaCommands.storeFavoriteAdd(input, architecture));
 export const storeFavoriteCheck = (f: StoreFavorite) =>
-  invokeCommand<StoreFavorite[]>("store_favorite_check", { productId: f.productId, architecture: f.architecture });
+  wrapSpecta(spectaCommands.storeFavoriteCheck(f.productId, f.architecture));
 export const storeFavoriteAck = (f: StoreFavorite) =>
-  invokeCommand<StoreFavorite[]>("store_favorite_ack", {
-    productId: f.productId,
-    architecture: f.architecture,
-    expectedVersion: f.latest,
-  });
+  wrapSpecta(spectaCommands.storeFavoriteAck(f.productId, f.architecture, f.latest ?? ""));
 export const storeFavoriteRemove = (f: StoreFavorite) =>
-  invokeCommand<StoreFavorite[]>("store_favorite_remove", { productId: f.productId, architecture: f.architecture });
+  wrapSpecta(spectaCommands.storeFavoriteRemove(f.productId, f.architecture));

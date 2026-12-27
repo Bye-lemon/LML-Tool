@@ -2,25 +2,25 @@
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, specta::Type)]
 pub struct NavLinkDto {
     pub label: String,
     pub url: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, specta::Type)]
 pub struct NavGroupDto {
     pub name: String,
     pub links: Vec<NavLinkDto>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, specta::Type)]
 pub struct NetworkConfigDto {
     pub default_interface: String,
     pub profiles: Vec<NetworkProfileDto>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, specta::Type)]
 pub struct NetworkProfileDto {
     pub profile_id: String,
     pub name: String,
@@ -42,7 +42,7 @@ pub struct CliTenantSummary {
     pub machine_count: usize,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct ConfigSampleDto {
     pub id: String,
     pub name: String,
@@ -50,7 +50,7 @@ pub struct ConfigSampleDto {
     pub content: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct IntegrationTargetDto {
     pub id: String,
     pub name: String,
@@ -58,7 +58,7 @@ pub struct IntegrationTargetDto {
     pub integrated: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct SkillIntegrationTargetDto {
     pub id: String,
     pub name: String,

@@ -45,46 +45,41 @@ function Sheet({ side, children, onOpenChange, ...props }: SheetProps) {
 }
 Sheet.displayName = "Sheet";
 
-const SheetTrigger = React.forwardRef<HTMLButtonElement, UIDrawerTriggerProps & { asChild?: boolean }>(
-  ({ asChild = false, children, ...props }, ref) => {
-    if (asChild && React.isValidElement(children)) {
-      return <UIDrawerTrigger {...props} ref={ref} render={children} />;
-    }
-    return (
-      <UIDrawerTrigger {...props} ref={ref}>
-        {children}
-      </UIDrawerTrigger>
-    );
-  },
-);
-SheetTrigger.displayName = "SheetTrigger";
+function SheetTrigger({ asChild = false, children, ref, ...props }: UIDrawerTriggerProps & { asChild?: boolean }) {
+  if (asChild && React.isValidElement(children)) {
+    return <UIDrawerTrigger {...props} ref={ref} render={children} />;
+  }
+  return (
+    <UIDrawerTrigger {...props} ref={ref}>
+      {children}
+    </UIDrawerTrigger>
+  );
+}
 
 function SheetPortal({ children }: { children?: React.ReactNode }) {
   return <>{children}</>;
 }
 
-const SheetClose = React.forwardRef<HTMLButtonElement, UIDrawerCloseProps & { asChild?: boolean }>(
-  ({ asChild = false, children, ...props }, ref) => {
-    if (asChild && React.isValidElement(children)) {
-      return <UIDrawerClose {...props} ref={ref} render={children} />;
-    }
-    return (
-      <UIDrawerClose {...props} ref={ref}>
-        {children}
-      </UIDrawerClose>
-    );
-  },
-);
-SheetClose.displayName = "SheetClose";
+function SheetClose({ asChild = false, children, ref, ...props }: UIDrawerCloseProps & { asChild?: boolean }) {
+  if (asChild && React.isValidElement(children)) {
+    return <UIDrawerClose {...props} ref={ref} render={children} />;
+  }
+  return (
+    <UIDrawerClose {...props} ref={ref}>
+      {children}
+    </UIDrawerClose>
+  );
+}
 
-const SheetOverlay = React.forwardRef<HTMLDivElement, UIDrawerBackdropProps>(({ className, ...props }, ref) => (
-  <UIDrawerBackdrop
-    ref={ref}
-    className={cn("windows-overlay fixed inset-0 z-50 bg-[var(--overlay)]", className)}
-    {...props}
-  />
-));
-SheetOverlay.displayName = "SheetOverlay";
+function SheetOverlay({ className, ref, ...props }: UIDrawerBackdropProps) {
+  return (
+    <UIDrawerBackdrop
+      ref={ref}
+      className={cn("windows-overlay fixed inset-0 z-50 bg-[var(--overlay)]", className)}
+      {...props}
+    />
+  );
+}
 
 const sheetVariants = cva("bg-background fixed z-50 gap-4 p-6 shadow-[var(--shadow-modal)]", {
   variants: {
@@ -102,8 +97,8 @@ interface SheetContentProps extends Omit<UIDrawerContentProps, "children">, Vari
   children?: React.ReactNode;
 }
 
-const SheetContent = React.forwardRef<HTMLDivElement, SheetContentProps>(
-  ({ side = "right", className, children, onClick, ...props }, ref) => (
+function SheetContent({ side = "right", className, children, onClick, ref, ...props }: SheetContentProps) {
+  return (
     <>
       <SheetOverlay />
       <UIDrawerContent
@@ -122,18 +117,20 @@ const SheetContent = React.forwardRef<HTMLDivElement, SheetContentProps>(
         {children}
       </UIDrawerContent>
     </>
-  ),
-);
-SheetContent.displayName = "SheetContent";
+  );
+}
 
 const SheetHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div className={cn("flex flex-col space-y-2 pr-6 text-center sm:text-left", className)} {...props} />
 );
 
-const SheetTitle = React.forwardRef<
-  HTMLHeadingElement,
-  React.ComponentProps<typeof UIDrawerTitle> & { asChild?: boolean }
->(({ asChild = false, className, children, ...props }, ref) => {
+function SheetTitle({
+  asChild = false,
+  className,
+  children,
+  ref,
+  ...props
+}: React.ComponentProps<typeof UIDrawerTitle> & { asChild?: boolean }) {
   if (asChild && React.isValidElement(children)) {
     return (
       <UIDrawerTitle
@@ -149,13 +146,15 @@ const SheetTitle = React.forwardRef<
       {children}
     </UIDrawerTitle>
   );
-});
-SheetTitle.displayName = "SheetTitle";
+}
 
-const SheetDescription = React.forwardRef<
-  HTMLParagraphElement,
-  React.ComponentProps<typeof UIDrawerDescription> & { asChild?: boolean }
->(({ asChild = false, className, children, ...props }, ref) => {
+function SheetDescription({
+  asChild = false,
+  className,
+  children,
+  ref,
+  ...props
+}: React.ComponentProps<typeof UIDrawerDescription> & { asChild?: boolean }) {
   if (asChild && React.isValidElement(children)) {
     return (
       <UIDrawerDescription
@@ -171,8 +170,7 @@ const SheetDescription = React.forwardRef<
       {children}
     </UIDrawerDescription>
   );
-});
-SheetDescription.displayName = "SheetDescription";
+}
 
 export {
   Sheet,

@@ -3,7 +3,7 @@ use super::{Scene, SceneResult, StepResult};
 use serde::{Deserialize, Serialize};
 use std::sync::{Mutex, OnceLock};
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 pub struct SceneRun {
     pub scene_id: String,
     pub name: String,

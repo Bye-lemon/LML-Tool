@@ -1,14 +1,16 @@
 //! Independent fixed-concurrency Chat Completions benchmark. No automatic retries.
+use crate::error::AppError;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Mutex, OnceLock,
+        Arc, Mutex,
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+use tauri::State;
 
 const MAX_EVENT_BYTES: usize = 2_000_000;
 const MAX_RESPONSE_BYTES: usize = 32_000_000;
@@ -17,7 +19,7 @@ const MAX_RUN_INTERVALS: usize = 262_144;
 const MAX_HISTORY_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_HISTORY_RUNS: usize = 20;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct BenchmarkConfig {
     pub endpoint: String,
@@ -31,7 +33,7 @@ pub struct BenchmarkConfig {
     pub temperature: Option<f64>,
     pub include_usage: bool,
 }
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct BenchmarkSample {
     pub index: usize,
@@ -48,13 +50,13 @@ pub struct BenchmarkSample {
     pub output_tokens: Option<u64>,
     pub error: Option<String>,
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct BenchmarkStage {
     pub concurrency: usize,
     pub wall_ms: f64,
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct BenchmarkRun {
     pub id: String,
@@ -71,10 +73,10 @@ struct Active {
     cancel: Arc<AtomicBool>,
     unsaved: bool,
 }
-fn runs() -> &'static Mutex<HashMap<String, Active>> {
-    static RUNS: OnceLock<Mutex<HashMap<String, Active>>> = OnceLock::new();
-    RUNS.get_or_init(|| Mutex::new(HashMap::new()))
-}
+type RunsMap = Arc<Mutex<HashMap<String, Active>>>;
+
+#[derive(Default)]
+pub struct LlmBenchmarkState(RunsMap);
 fn validate(config: &mut BenchmarkConfig) -> Result<(), String> {
     if config.endpoint.len() > 4096 {
         return Err("接口地址过长".into());
@@ -137,24 +139,34 @@ fn persist_in(dir: &std::path::Path, run: &BenchmarkRun) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn start_llm_benchmark(mut config: BenchmarkConfig, api_key: String) -> Result<String, String> {
-    validate(&mut config)?;
+pub fn start_llm_benchmark(
+    state: State<'_, LlmBenchmarkState>,
+    mut config: BenchmarkConfig,
+    api_key: String,
+) -> Result<String, AppError> {
+    validate(&mut config).map_err(AppError::InvalidInput)?;
     if api_key.len() > 8192 || api_key.contains(['\r', '\n']) {
-        return Err("API Key 无效".into());
+        return Err(AppError::InvalidInput("API Key 无效".into()));
     }
-    crate::llm::validate_api_key_transport(&config.endpoint, &api_key)?;
-    let mut guard = runs().lock().map_err(|_| "任务锁异常")?;
+    crate::llm::validate_api_key_transport(&config.endpoint, &api_key)
+        .map_err(AppError::InvalidInput)?;
+    let mut guard = state
+        .0
+        .lock()
+        .map_err(|_| AppError::Internal("任务锁异常".into()))?;
     if guard.values().any(|a| a.run.state == "running") {
-        return Err("已有压测正在运行".into());
+        return Err(AppError::Conflict("已有压测正在运行".into()));
     }
     // Finished reports are already on disk; retain only the newest live record.
     guard.retain(|_, active| active.unsaved);
     if guard.len() >= MAX_HISTORY_RUNS {
-        return Err("未保存的压测报告过多；请先解决报告目录写入问题".into());
+        return Err(AppError::Conflict(
+            "未保存的压测报告过多；请先解决报告目录写入问题".into(),
+        ));
     }
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| AppError::Internal(e.to_string()))?;
     let id = now.as_nanos().to_string();
     let run = BenchmarkRun {
         id: id.clone(),
@@ -166,7 +178,7 @@ pub fn start_llm_benchmark(mut config: BenchmarkConfig, api_key: String) -> Resu
         stages: vec![],
         error: None,
     };
-    persist(&run)?;
+    persist(&run).map_err(AppError::Io)?;
     let cancel = Arc::new(AtomicBool::new(false));
     guard.insert(
         id.clone(),
@@ -177,23 +189,38 @@ pub fn start_llm_benchmark(mut config: BenchmarkConfig, api_key: String) -> Resu
         },
     );
     let task_id = id.clone();
+    let runs = state.0.clone();
     tauri::async_runtime::spawn(async move {
-        execute(task_id, config, api_key, cancel).await;
+        execute(runs, task_id, config, api_key, cancel).await;
     });
     Ok(id)
 }
 #[tauri::command]
-pub fn cancel_llm_benchmark(id: String) -> Result<(), String> {
-    let guard = runs().lock().map_err(|_| "任务锁异常")?;
-    let a = guard.get(&id).ok_or("任务不存在")?;
+pub fn cancel_llm_benchmark(
+    state: State<'_, LlmBenchmarkState>,
+    id: String,
+) -> Result<(), AppError> {
+    let guard = state
+        .0
+        .lock()
+        .map_err(|_| AppError::Internal("任务锁异常".into()))?;
+    let a = guard
+        .get(&id)
+        .ok_or_else(|| AppError::NotFound("任务不存在".into()))?;
     a.cancel.store(true, Ordering::Release);
     Ok(())
 }
 #[tauri::command]
-pub async fn list_llm_benchmarks() -> Result<Vec<BenchmarkRun>, String> {
-    crate::blocking::run(read_benchmarks).await?
+pub async fn list_llm_benchmarks(
+    state: State<'_, LlmBenchmarkState>,
+) -> Result<Vec<BenchmarkRun>, AppError> {
+    let runs = state.0.clone();
+    crate::blocking::run(move || read_benchmarks(&runs))
+        .await
+        .map_err(AppError::Internal)?
+        .map_err(AppError::Io)
 }
-fn read_benchmarks() -> Result<Vec<BenchmarkRun>, String> {
+fn read_benchmarks(runs: &RunsMap) -> Result<Vec<BenchmarkRun>, String> {
     let mut result = HashMap::new();
     let dir = crate::paths::config_dir().join("llm-benchmarks");
     if dir.exists() {
@@ -231,7 +258,7 @@ fn read_benchmarks() -> Result<Vec<BenchmarkRun>, String> {
             result.insert(run.id.clone(), run);
         }
     }
-    for (id, a) in runs().lock().map_err(|_| "任务锁异常")?.iter() {
+    for (id, a) in runs.lock().map_err(|_| "任务锁异常")?.iter() {
         result.insert(id.clone(), a.run.clone());
     }
     let mut result: Vec<_> = result.into_values().collect();
@@ -411,16 +438,18 @@ async fn request(
     }
     Ok(())
 }
-async fn execute(id: String, config: BenchmarkConfig, key: String, cancel: Arc<AtomicBool>) {
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(30))
-        .build();
-    let result = match client {
-        Ok(client) => run_stages(&id, &config, &key, &client, cancel.clone()).await,
+async fn execute(
+    runs: RunsMap,
+    id: String,
+    config: BenchmarkConfig,
+    key: String,
+    cancel: Arc<AtomicBool>,
+) {
+    let result = match crate::http_client::no_redirect() {
+        Ok(client) => run_stages(&runs, &id, &config, &key, client, cancel.clone()).await,
         Err(_) => Err("无法创建 HTTP 客户端".to_string()),
     };
-    let snapshot = if let Ok(mut guard) = runs().lock() {
+    let snapshot = if let Ok(mut guard) = runs.lock() {
         if let Some(a) = guard.get_mut(&id) {
             a.run.in_flight = 0;
             a.run.state = if result.is_err() {
@@ -447,7 +476,7 @@ async fn execute(id: String, config: BenchmarkConfig, key: String, cancel: Arc<A
         let saved = crate::blocking::run(move || persist(&snapshot))
             .await
             .and_then(|result| result);
-        if let Ok(mut guard) = runs().lock() {
+        if let Ok(mut guard) = runs.lock() {
             if let Some(active) = guard.get_mut(&id) {
                 match saved {
                     Ok(()) => {
@@ -471,15 +500,17 @@ async fn execute(id: String, config: BenchmarkConfig, key: String, cancel: Arc<A
     }
 }
 async fn run_stages(
+    runs: &RunsMap,
     id: &str,
     config: &BenchmarkConfig,
     key: &str,
     client: &reqwest::Client,
     cancel: Arc<AtomicBool>,
 ) -> Result<(), String> {
-    run_stages_with_persistence(id, config, key, client, cancel, persist).await
+    run_stages_with_persistence(runs, id, config, key, client, cancel, persist).await
 }
 async fn run_stages_with_persistence(
+    runs: &RunsMap,
     id: &str,
     config: &BenchmarkConfig,
     key: &str,
@@ -523,7 +554,7 @@ async fn run_stages_with_persistence(
                     sample.status = outcome.0.into(); sample.error = outcome.1; sample.duration_ms = request_start.elapsed().as_secs_f64()*1000.0; sample
                 });
             }
-            if let Ok(mut guard) = runs().lock() {
+            if let Ok(mut guard) = runs.lock() {
                 if let Some(a) = guard.get_mut(id) {
                     a.run.in_flight = jobs.len();
                 }
@@ -537,7 +568,7 @@ async fn run_stages_with_persistence(
                         sample.status = "failed".into();
                         sample.error = Some("整轮超过 262144 个内容块间隔记录上限".into());
                     }
-                    let mut guard = runs().lock().map_err(|_| "任务锁异常")?;
+                    let mut guard = runs.lock().map_err(|_| "任务锁异常")?;
                     if let Some(a) = guard.get_mut(id) {
                         a.run.samples.push(sample);
                         a.run.in_flight = jobs.len();
@@ -551,7 +582,7 @@ async fn run_stages_with_persistence(
             }
         }
         let snapshot = {
-            let mut guard = runs().lock().map_err(|_| "任务锁异常")?;
+            let mut guard = runs.lock().map_err(|_| "任务锁异常")?;
             guard.get_mut(id).map(|active| {
                 if !warmup {
                     active.run.stages.push(BenchmarkStage {
@@ -660,9 +691,10 @@ mod tests {
         });
         (endpoint, peak, task)
     }
-    fn insert_test_run(cfg: &BenchmarkConfig, cancel: Arc<AtomicBool>) -> String {
+    fn insert_test_run(cfg: &BenchmarkConfig, cancel: Arc<AtomicBool>) -> (RunsMap, String) {
+        let runs: RunsMap = Arc::new(Mutex::new(HashMap::new()));
         let id = format!("fixture-{:032x}", rand::random::<u128>());
-        runs().lock().unwrap().insert(
+        runs.lock().unwrap().insert(
             id.clone(),
             Active {
                 run: BenchmarkRun {
@@ -679,7 +711,7 @@ mod tests {
                 unsaved: false,
             },
         );
-        id
+        (runs, id)
     }
     #[test]
     fn rejects_duplicate_stages_and_limits_event_and_intervals() {
@@ -710,8 +742,8 @@ mod tests {
         ));
         std::fs::write(&path, b"not a directory").unwrap();
         let cfg = config("http://127.0.0.1:1234/v1/chat/completions".into());
-        let id = insert_test_run(&cfg, Arc::new(AtomicBool::new(false)));
-        let active = runs().lock().unwrap().remove(&id).unwrap();
+        let (runs, id) = insert_test_run(&cfg, Arc::new(AtomicBool::new(false)));
+        let active = runs.lock().unwrap().remove(&id).unwrap();
         assert!(persist_in(&path, &active.run).is_err());
         assert_eq!(active.run.config.model, "fixture-model");
         assert_eq!(std::fs::read(&path).unwrap(), b"not a directory");
@@ -773,15 +805,15 @@ mod tests {
             http_fixture(200, SUCCESS_SSE, 6, Duration::from_millis(50)).await;
         let cfg = config(endpoint);
         let cancel = Arc::new(AtomicBool::new(false));
-        let id = insert_test_run(&cfg, cancel.clone());
+        let (runs, id) = insert_test_run(&cfg, cancel.clone());
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let outcome = tokio::time::timeout(
             Duration::from_secs(10),
-            run_stages_with_persistence(&id, &cfg, "", &client, cancel, |_| Ok(())),
+            run_stages_with_persistence(&runs, &id, &cfg, "", &client, cancel, |_| Ok(())),
         )
         .await
         .unwrap();
-        let active = runs().lock().unwrap().remove(&id).unwrap();
+        let active = runs.lock().unwrap().remove(&id).unwrap();
         outcome.unwrap();
         server.await.unwrap();
         assert_eq!(peak.load(Ordering::SeqCst), 2);
@@ -810,7 +842,7 @@ mod tests {
         let mut cfg = config(endpoint);
         cfg.timeout_seconds = 30;
         let cancel = Arc::new(AtomicBool::new(false));
-        let id = insert_test_run(&cfg, cancel.clone());
+        let (runs, id) = insert_test_run(&cfg, cancel.clone());
         let signal = cancel.clone();
         let started = peak.clone();
         tokio::spawn(async move {
@@ -822,10 +854,10 @@ mod tests {
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let outcome = tokio::time::timeout(
             Duration::from_secs(10),
-            run_stages_with_persistence(&id, &cfg, "", &client, cancel, |_| Ok(())),
+            run_stages_with_persistence(&runs, &id, &cfg, "", &client, cancel, |_| Ok(())),
         )
         .await;
-        let active = runs().lock().unwrap().remove(&id).unwrap();
+        let active = runs.lock().unwrap().remove(&id).unwrap();
         server.abort();
         outcome.unwrap().unwrap();
         assert_eq!(peak.load(Ordering::SeqCst), 2);
@@ -845,14 +877,14 @@ mod tests {
         cfg.concurrency = vec![1];
         cfg.timeout_seconds = 1;
         let cancel = Arc::new(AtomicBool::new(false));
-        let id = insert_test_run(&cfg, cancel.clone());
+        let (runs, id) = insert_test_run(&cfg, cancel.clone());
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let outcome = tokio::time::timeout(
             Duration::from_secs(3),
-            run_stages_with_persistence(&id, &cfg, "", &client, cancel, |_| Ok(())),
+            run_stages_with_persistence(&runs, &id, &cfg, "", &client, cancel, |_| Ok(())),
         )
         .await;
-        let active = runs().lock().unwrap().remove(&id).unwrap();
+        let active = runs.lock().unwrap().remove(&id).unwrap();
         server.abort();
         outcome.unwrap().unwrap();
         assert_eq!(active.run.samples.len(), 1);
@@ -867,9 +899,9 @@ mod tests {
         cfg.concurrency = vec![1, 2];
         cfg.warmup = 0;
         let cancel = Arc::new(AtomicBool::new(false));
-        let id = insert_test_run(&cfg, cancel.clone());
+        let (runs, id) = insert_test_run(&cfg, cancel.clone());
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
-        let error = run_stages_with_persistence(&id, &cfg, "", &client, cancel, |run| {
+        let error = run_stages_with_persistence(&runs, &id, &cfg, "", &client, cancel, |run| {
             if run.stages.is_empty() {
                 Ok(())
             } else {
@@ -878,7 +910,7 @@ mod tests {
         })
         .await
         .unwrap_err();
-        let active = runs().lock().unwrap().remove(&id).unwrap();
+        let active = runs.lock().unwrap().remove(&id).unwrap();
         server.await.unwrap();
         assert!(error.contains("报告保存失败"));
         assert_eq!(active.run.samples.len(), 1);

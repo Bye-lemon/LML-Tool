@@ -1,5 +1,5 @@
 import { Channel } from "@tauri-apps/api/core";
-import { invokeCommand } from "@/lib/command-error";
+import { wrapSpectaVoid } from "@/lib/command-error";
 import { isTauriRuntime } from "@/lib/tools-constants";
 import { cancelMaterialTask } from "@/lib/materials";
 import type {
@@ -9,8 +9,10 @@ import type {
   MaterialLogoSearchRequest,
   MaterialLogoSearchResult,
   MaterialProgress,
-} from "@/lib/generated/ipc-types";
-export type { MaterialLogo, MaterialLogoPrepared, MaterialLogoSearchResult } from "@/lib/generated/ipc-types";
+} from "@/lib/generated/specta-bindings";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta } from "@/lib/command-error";
+export type { MaterialLogo, MaterialLogoPrepared, MaterialLogoSearchResult } from "@/lib/generated/specta-bindings";
 export const LOGO_SOURCES = [
   { id: "svgl", name: "Svgl" },
   { id: "svg-logos", name: "SVG Logos" },
@@ -21,7 +23,7 @@ export const logoPreview = (svg: string) => `data:image/svg+xml;charset=utf-8,${
 function desktop() {
   if (!isTauriRuntime()) throw new Error("请在 Windows 桌面应用中搜索和下载 Logo。");
 }
-async function cancellable<T>(command: string, payload: Record<string, unknown>, signal: AbortSignal): Promise<T> {
+async function cancellable<T>(run: (id: string) => Promise<T>, signal: AbortSignal): Promise<T> {
   desktop();
   signal.throwIfAborted();
   const id = crypto.randomUUID();
@@ -30,7 +32,7 @@ async function cancellable<T>(command: string, payload: Record<string, unknown>,
   };
   signal.addEventListener("abort", cancel, { once: true });
   try {
-    const result = await invokeCommand<T>(command, { ...payload, id });
+    const result = await run(id);
     signal.throwIfAborted();
     return result;
   } finally {
@@ -46,10 +48,13 @@ export function searchMaterialLogos(
   output.onmessage = (event) => {
     if (!signal.aborted) progress(event);
   };
-  return cancellable("materials_logos_search", { request, output }, signal);
+  return cancellable((id) => wrapSpecta(spectaCommands.materialsLogosSearch(id, request, output)), signal);
 }
 export function prepareMaterialLogo(asset: MaterialLogoRef, signal: AbortSignal): Promise<MaterialLogoPrepared> {
-  return cancellable("materials_logos_prepare", { asset }, signal);
+  return cancellable(
+    (id) => wrapSpecta(spectaCommands.materialsLogosPrepare(id, asset)) as Promise<MaterialLogoPrepared>,
+    signal,
+  );
 }
 export function downloadMaterialLogo(
   id: string,
@@ -58,9 +63,9 @@ export function downloadMaterialLogo(
   size: number,
 ): Promise<MaterialExportResult | null> {
   desktop();
-  return invokeCommand("materials_logos_download", { id, asset, format, size });
+  return wrapSpecta(spectaCommands.materialsLogosDownload(id, asset, format, size));
 }
 export function copyMaterialLogoPng(asset: MaterialLogoRef, size: number): Promise<void> {
   desktop();
-  return invokeCommand("materials_logos_copy_png", { asset, size });
+  return wrapSpectaVoid(spectaCommands.materialsLogosCopyPng(asset, size));
 }

@@ -7,7 +7,7 @@ pub(crate) fn set_background(background: bool) {
     BACKGROUND.store(background, Ordering::Relaxed);
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProcessResources {
     pub cpu_ms: Option<u64>,
@@ -20,7 +20,7 @@ pub struct ProcessResources {
 /// 本进程名下全部后代进程（node / python / ssh / pnpm 等）的累计用量。
 /// 每个字段独立降级：单个子进程打不开、已退出或访问被拒绝时只是不计入该项，
 /// 不让一次子进程查询把整份资源报告变成错误。
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChildResources {
     /// 本次采样在进程树里确认存在的后代进程数，含拿不到计数的那些。
@@ -32,7 +32,7 @@ pub struct ChildResources {
     pub write_bytes: Option<u64>,
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkerResources {
     pub cpu_ms: Option<u64>,
@@ -73,6 +73,7 @@ mod native {
             FILETIME::default(),
             FILETIME::default(),
         );
+        // SAFETY: `GetCurrentThread()` pseudo-handle is valid for the call and output pointers are valid stack locals.
         unsafe {
             GetThreadTimes(
                 GetCurrentThread(),
@@ -273,6 +274,7 @@ mod native {
     thread_local! { static QOS: RefCell<Vec<Option<Qos>>> = const { RefCell::new(Vec::new()) }; }
 
     fn apply(state: &THREAD_POWER_THROTTLING_STATE) -> bool {
+        // SAFETY: `SetThreadInformation` receives a valid `THREAD_POWER_THROTTLING_STATE` struct with matching byte size.
         unsafe {
             SetThreadInformation(
                 GetCurrentThread(),
@@ -326,6 +328,7 @@ mod native {
                 Version: THREAD_POWER_THROTTLING_CURRENT_VERSION,
                 ..Default::default()
             };
+            // SAFETY: `GetThreadInformation` receives a valid mutable struct pointer matching `size_of::<THREAD_POWER_THROTTLING_STATE>()`.
             let supported = unsafe {
                 GetThreadInformation(
                     GetCurrentThread(),
@@ -389,6 +392,7 @@ mod native {
                     Version: THREAD_POWER_THROTTLING_CURRENT_VERSION,
                     ..Default::default()
                 };
+                // SAFETY: Queries power throttling state for the current thread into a properly initialized `THREAD_POWER_THROTTLING_STATE`.
                 unsafe {
                     GetThreadInformation(
                         GetCurrentThread(),

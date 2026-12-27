@@ -356,27 +356,51 @@ html[data-window-backdrop="mica"] .app-content {
   object-fit: contain;
 }
 
-/* Global fetch progress (nprogress) */
-#nprogress {
+/* Global fetch progress bar */
+.fetch-progress-bar {
   pointer-events: none;
-}
-
-#nprogress .bar {
-  background: var(--primary);
-  height: 2px;
   position: fixed;
   z-index: 9999;
   top: 0;
   left: 0;
-  width: 100%;
+  right: 0;
+  height: 2px;
+  overflow: hidden;
+  background: transparent;
 }
 
-#nprogress .peg {
-  box-shadow: none;
+.fetch-progress-bar-fill {
+  height: 100%;
+  width: 40%;
+  background: var(--primary);
+  animation: fetch-progress-slide 1.1s ease-in-out infinite;
 }
 
-html[data-immersive-titlebar] #nprogress .bar {
+@keyframes fetch-progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+html[data-immersive-titlebar] .fetch-progress-bar {
   top: var(--shell-titlebar-h);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fetch-progress-bar-fill {
+    width: 100%;
+    opacity: 0.65;
+    animation: none;
+  }
+}
+
+html[data-windows-reduced-motion="true"] .fetch-progress-bar-fill {
+  width: 100%;
+  opacity: 0.65;
+  animation: none;
 }
 
 [data-tauri-drag-region] {

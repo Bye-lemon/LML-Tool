@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
@@ -14,7 +13,9 @@ const vendorPrefixes = ["vendor/", "src-tauri/vendor/", "src-tauri/licenses/", "
 const isVendor = (file) => vendorPrefixes.some((prefix) => file.startsWith(prefix));
 
 function git(args) {
-  const temp = path.join(os.tmpdir(), `dsh-agent-docs-${process.pid}-${Date.now()}.txt`);
+  const cacheDir = path.join(root, "node_modules", ".cache");
+  fs.mkdirSync(cacheDir, { recursive: true });
+  const temp = path.join(cacheDir, `dsh-agent-docs-${process.pid}-${Date.now()}.txt`);
   const fd = fs.openSync(temp, "w");
   // stdout goes to a file descriptor: the DSH sandbox rejects piped child stdout.
   const result = spawnSync("git", args, { cwd: root, stdio: ["ignore", fd, "inherit"] });

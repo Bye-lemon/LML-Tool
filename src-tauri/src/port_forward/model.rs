@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 /// 只允许回环与全网卡两种监听地址：默认最安全，放开要用户明确选择。
 pub const LISTEN_ADDRESSES: [&str; 2] = ["127.0.0.1", "0.0.0.0"];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum Direction {
     L,
@@ -21,8 +21,9 @@ impl Direction {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
+#[serde(rename = "PortForwardStatus")]
 pub enum Status {
     Stopped,
     Connecting,
@@ -31,7 +32,7 @@ pub enum Status {
     Error,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LogEntry {
     pub at: u64,
@@ -39,7 +40,7 @@ pub struct LogEntry {
     pub text: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TunnelConfig {
     pub id: String,
@@ -56,7 +57,7 @@ pub struct TunnelConfig {
     pub auto_start: bool,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TunnelDraft {
     #[serde(default)]

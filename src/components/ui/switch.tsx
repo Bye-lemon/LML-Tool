@@ -2,8 +2,8 @@ import * as React from "react";
 import { Switch as UISwitch, SwitchThumb } from "@ui-sdk/react/switch";
 import { cn } from "@/lib/utils";
 
-const Switch = React.forwardRef<HTMLButtonElement, React.ComponentProps<typeof UISwitch>>(
-  ({ className, ...props }, ref) => (
+function Switch({ className, ref, ...props }: React.ComponentProps<typeof UISwitch>) {
+  return (
     <UISwitch
       className={cn(
         "windows-switch peer data-checked:bg-primary data-checked:border-primary data-unchecked:bg-control data-unchecked:border-input focus-windows disabled:border-text-disabled disabled:bg-control-disabled inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border border-transparent px-[3px] transition-colors focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-100",
@@ -19,8 +19,7 @@ const Switch = React.forwardRef<HTMLButtonElement, React.ComponentProps<typeof U
         style={{ transitionTimingFunction: "var(--ease-expo-out)" }}
       />
     </UISwitch>
-  ),
-);
-Switch.displayName = "Switch";
+  );
+}
 
 export { Switch };

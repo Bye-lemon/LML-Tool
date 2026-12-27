@@ -19,20 +19,44 @@ pub async fn nlp_embedding_native_infer(
     job: u64,
     model: String,
     message: Value,
-    webview: tauri::Webview,
-    on_progress: Option<tauri::ipc::JavaScriptChannelId>,
+    on_progress: tauri::ipc::Channel<Value>,
+) -> Result<Value, crate::error::AppError> {
+    nlp_embedding_native_infer_cmd_inner(job, model, message, on_progress)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn nlp_embedding_native_infer_cmd_inner(
+    job: u64,
+    model: String,
+    message: Value,
+    on_progress: tauri::ipc::Channel<Value>,
 ) -> Result<Value, String> {
-    native::runtime::infer(
-        job,
-        model,
-        message,
-        on_progress.map(|id| id.channel_on(webview)),
-    )
-    .await
+    native::runtime::infer(job, model, message, Some(on_progress)).await
 }
 
 #[tauri::command]
 pub async fn nlp_embedding_native_create_collection(
+    job: u64,
+    model: String,
+    message: Value,
+    name: String,
+    source: String,
+    rows: Vec<Value>,
+    on_progress: tauri::ipc::Channel<Value>,
+) -> Result<Value, crate::error::AppError> {
+    nlp_embedding_native_create_collection_cmd_inner(
+        job,
+        model,
+        message,
+        name,
+        source,
+        rows,
+        on_progress,
+    )
+    .await
+    .map_err(crate::error::AppError::Network)
+}
+async fn nlp_embedding_native_create_collection_cmd_inner(
     job: u64,
     model: String,
     mut message: Value,
@@ -115,7 +139,7 @@ fn collection_input(
     })
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct EmbeddingHubPreview {
     pub backend: String,
@@ -132,7 +156,7 @@ pub struct EmbeddingHubPreview {
     pub warnings: Vec<String>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct EmbeddingHubRequest {
     pub weight_file: Option<String>,
@@ -626,14 +650,22 @@ pub async fn nlp_embedding_hub_inspect(
     revision: String,
     source: String,
     weight_file: Option<String>,
-    webview: tauri::Webview,
-    on_progress: Option<tauri::ipc::JavaScriptChannelId>,
+    on_progress: tauri::ipc::Channel<EmbeddingDownload>,
+) -> Result<EmbeddingHubPreview, crate::error::AppError> {
+    nlp_embedding_hub_inspect_cmd_inner(job, repository, revision, source, weight_file, on_progress)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn nlp_embedding_hub_inspect_cmd_inner(
+    job: u64,
+    repository: String,
+    revision: String,
+    source: String,
+    weight_file: Option<String>,
+    on_progress: tauri::ipc::Channel<EmbeddingDownload>,
 ) -> Result<EmbeddingHubPreview, String> {
     let activity = begin_hub_activity(job, "Embedding 仓库检查", &repository);
-    let mut progress = Progress::with_activity(
-        on_progress.map(|id| id.channel_on(webview)),
-        Some(activity.clone()),
-    );
+    let mut progress = Progress::with_activity(Some(on_progress), Some(activity.clone()));
     let result = async {
         Ok(inspect(
             job,
@@ -656,17 +688,19 @@ pub async fn nlp_embedding_hub_inspect(
 pub async fn nlp_embedding_hub_download(
     job: u64,
     request: EmbeddingHubRequest,
-    webview: tauri::Webview,
-    on_progress: Option<tauri::ipc::JavaScriptChannelId>,
+    on_progress: tauri::ipc::Channel<EmbeddingDownload>,
+) -> Result<ModelCache, crate::error::AppError> {
+    nlp_embedding_hub_download_cmd_inner(job, request, on_progress)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn nlp_embedding_hub_download_cmd_inner(
+    job: u64,
+    request: EmbeddingHubRequest,
+    on_progress: tauri::ipc::Channel<EmbeddingDownload>,
 ) -> Result<ModelCache, String> {
     let activity = begin_hub_activity(job, "Embedding 模型下载", &request.repository);
-    let result = download(
-        job,
-        request,
-        on_progress.map(|id| id.channel_on(webview)),
-        Some(activity.clone()),
-    )
-    .await;
+    let result = download(job, request, Some(on_progress), Some(activity.clone())).await;
     finish_hub_activity(activity, job, &result);
     result
 }
@@ -1075,6 +1109,11 @@ mod tests {
 }
 
 #[tauri::command]
-pub async fn nlp_embedding_native_release(session: String) -> Result<(), String> {
+pub async fn nlp_embedding_native_release(session: String) -> Result<(), crate::error::AppError> {
+    nlp_embedding_native_release_cmd_inner(session)
+        .await
+        .map_err(crate::error::AppError::Network)
+}
+async fn nlp_embedding_native_release_cmd_inner(session: String) -> Result<(), String> {
     crate::blocking::run(move || native::resident::release(&session)).await?
 }

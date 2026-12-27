@@ -1,12 +1,13 @@
-import { invoke } from "@tauri-apps/api/core";
 import { isTauriRuntime } from "@/lib/tools-constants";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 
 export async function installWindowChrome() {
-  if (isTauriRuntime()) await invoke("install_window_chrome");
+  if (isTauriRuntime()) await wrapSpectaVoid(spectaCommands.installWindowChrome());
 }
 
 export async function showWindowSystemMenu(atCursor = false) {
-  if (isTauriRuntime()) await invoke("show_window_system_menu", { atCursor });
+  if (isTauriRuntime()) await wrapSpectaVoid(spectaCommands.showWindowSystemMenu(atCursor));
 }
 
 export interface WindowsPreferences {
@@ -20,7 +21,7 @@ export interface WindowsPreferences {
 }
 
 export function getWindowsPreferences(): Promise<WindowsPreferences> {
-  return invoke("get_windows_preferences");
+  return wrapSpecta(spectaCommands.getWindowsPreferences()) as Promise<WindowsPreferences>;
 }
 
 export interface WindowsColorMode {
@@ -29,10 +30,10 @@ export interface WindowsColorMode {
 }
 
 export function getWindowsColorMode(): Promise<WindowsColorMode> {
-  return invoke("get_windows_color_mode");
+  return wrapSpecta(spectaCommands.getWindowsColorMode());
 }
 
 /** 同时切换 Windows 的应用与系统（任务栏/开始菜单）亮暗色。 */
 export function setWindowsColorMode(dark: boolean): Promise<WindowsColorMode> {
-  return invoke("set_windows_color_mode", { dark });
+  return wrapSpecta(spectaCommands.setWindowsColorMode(dark));
 }

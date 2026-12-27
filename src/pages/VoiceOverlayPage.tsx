@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { listenSafe } from "@/lib/tauri-events";
 import { getVoiceStatus, type VoiceStatus } from "@/lib/voice-input";
 import {
   AudioLines,
@@ -57,17 +57,14 @@ function useOverlayStatus(): OverlayStatus | null {
   useEffect(() => {
     let disposed = false;
     let pushed = false;
-    let unlisten: UnlistenFn | undefined;
-    void listen<OverlayStatus>(OVERLAY_EVENT, ({ payload }) => {
-      if (disposed) return;
-      pushed = true;
-      setStatus(normalizeAudio(payload));
-    })
-      .then((stop) => {
-        if (disposed) stop();
-        else unlisten = stop;
-      })
-      .catch((error: unknown) => console.error("语音悬浮窗事件订阅失败", error));
+    const stop = listenSafe<OverlayStatus>(
+      OVERLAY_EVENT,
+      ({ payload }) => {
+        pushed = true;
+        setStatus(normalizeAudio(payload));
+      },
+      { onError: (error: unknown) => console.error("语音悬浮窗事件订阅失败", error) },
+    );
     void getVoiceStatus()
       .then((initial) => {
         if (disposed || pushed) return;
@@ -76,8 +73,7 @@ function useOverlayStatus(): OverlayStatus | null {
       .catch((error: unknown) => console.error("语音悬浮窗初始状态读取失败", error));
     return () => {
       disposed = true;
-      unlisten?.();
-      unlisten = undefined;
+      stop();
     };
   }, []);
   return status;

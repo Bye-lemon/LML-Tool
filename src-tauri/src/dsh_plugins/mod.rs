@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 pub mod dto;
 pub mod inventory;
@@ -24,13 +24,6 @@ const SNAPSHOT_PREFIX: &str = ".plugin-backup-";
 
 // ───────────────────────────── 基础工具 ─────────────────────────────
 
-fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
-
 fn now_iso() -> String {
     chrono::Local::now()
         .format("%Y-%m-%dT%H:%M:%S%.3f%:z")
@@ -41,37 +34,19 @@ fn stamp() -> String {
     chrono::Local::now().format("%Y%m%d-%H%M%S").to_string()
 }
 
-/// 5 分钟一桶的确认 token，与工具箱其他安装动作一致。
+/// 5 分钟过期的一次性随机确认 token，与工具箱其他安装动作一致。
 fn confirm_token(action: &str, subject: &str) -> String {
-    use sha2::{Digest, Sha256};
-    let bucket = now_secs() / 300;
-    let payload = format!("lml-tool-dsh-{action}-{subject}-{bucket}");
-    format!(
-        "{:x}",
-        crate::hash::hexd(Sha256::digest(payload.as_bytes()))
-    )
+    let scope = format!("dsh-plugin-{action}");
+    crate::confirm_token::issue(&scope, subject).unwrap_or_default()
 }
 
 fn check_confirm(action: &str, subject: &str, token: &str) -> Result<(), String> {
     if token.is_empty() {
         return Err("缺少确认：请先在页面中确认".into());
     }
-    if token == confirm_token(action, subject) {
-        return Ok(());
-    }
-    use sha2::{Digest, Sha256};
-    let bucket = (now_secs() / 300).saturating_sub(1);
-    let prev = format!(
-        "{:x}",
-        crate::hash::hexd(Sha256::digest(
-            format!("lml-tool-dsh-{action}-{subject}-{bucket}").as_bytes()
-        ))
-    );
-    if token == prev {
-        Ok(())
-    } else {
-        Err("确认已过期：界面状态可能已变化，请重新确认".into())
-    }
+    let scope = format!("dsh-plugin-{action}");
+    crate::confirm_token::consume(&scope, subject, token)
+        .map_err(|_| "确认已过期或已使用：界面状态可能已变化，请重新确认".into())
 }
 
 fn config_path() -> PathBuf {
@@ -80,7 +55,7 @@ fn config_path() -> PathBuf {
 
 // ───────────────────────────── 设置 ─────────────────────────────
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PluginUpdateSettings {
     /// 最近使用的 profile 目录。
@@ -476,6 +451,7 @@ fn process_started_at(pid: u32) -> i64 {
         Foundation::{CloseHandle, FILETIME},
         System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
     };
+    // SAFETY: `OpenProcess` takes only scalar flags/PID and the returned handle is closed before return.
     unsafe {
         let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
             return 0;
@@ -544,7 +520,7 @@ pub async fn versions(
 
 // ───────────────────────────── 预演 ─────────────────────────────
 
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanRequestDto {
     #[serde(default)]
@@ -820,7 +796,7 @@ pub fn running_processes(profile: Option<&str>) -> Result<Vec<RuntimeProcessDto>
 
 // ───────────────────────────── 安装 ─────────────────────────────
 
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ApplyRequestDto {
     pub profile: String,
@@ -1964,6 +1940,7 @@ mod window_visibility {
             TH32CS_SNAPPROCESS,
         };
         let mut result = std::collections::HashSet::new();
+        // SAFETY: Takes a read-only process snapshot, initializes `dwSize`, iterates with matching API calls, and closes the handle before returning.
         unsafe {
             let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
                 return result;

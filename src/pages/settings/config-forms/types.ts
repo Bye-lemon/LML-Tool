@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import type { z } from "zod";
 import type {
   proxyServerSchema,
@@ -24,6 +25,7 @@ export interface ConfigFormHandle {
 export interface ConfigFormProps {
   initialData: Record<string, unknown>;
   onDirtyChange?: (dirty: boolean) => void;
+  ref?: Ref<ConfigFormHandle>;
 }
 
 export type ProxyServerRow = z.infer<typeof proxyServerSchema>;

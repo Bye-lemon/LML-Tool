@@ -123,9 +123,7 @@ pub fn preview_kill_process(listener: PortListenerDto) -> Result<KillProcessPrev
     {
         return Err("进程或端口归属已变化，请刷新列表后重试".into());
     }
-    let mut random = [0u8; 24];
-    getrandom::fill(&mut random).map_err(|e| e.to_string())?;
-    let token: String = random.iter().map(|b| format!("{b:02x}")).collect();
+    let token = crate::confirm_token::random_token_hex()?;
     let result = KillProcessPreviewDto {
         confirm_token: token.clone(),
         pid: listener.pid,

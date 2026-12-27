@@ -267,6 +267,32 @@ export const llmFormSchema = z
     path: ["base_url"],
   });
 
+export const llmServiceRowSchema = z
+  .object({
+    key: z.string(),
+    id: nonEmptyId,
+    label: z.string().trim().min(1, "显示名不能为空"),
+    base_url: z
+      .string()
+      .trim()
+      .min(1, "接口地址不能为空")
+      .refine((v) => validUrl(v.replace(/#$/, ""), false), "Base URL 格式无效"),
+    api_key: z.string(),
+    model: z.string().trim().min(1, "模型名称不能为空"),
+  })
+  .refine((service) => !service.api_key.trim() || secureCredentialUrl(service.base_url.replace(/#$/, "")), {
+    message: "含 API Key 的服务须使用 HTTPS；仅允许 localhost 使用 HTTP",
+    path: ["base_url"],
+  });
+
+export const llmRegistryFormSchema = z.object({
+  active: z.string(),
+  services: z.array(llmServiceRowSchema).min(1, "至少保留一个模型服务").superRefine(uniqueFieldIds),
+});
+
+export type LlmServiceRow = z.infer<typeof llmServiceRowSchema>;
+export type LlmRegistryFormValues = z.infer<typeof llmRegistryFormSchema>;
+
 export type ProxyFormValues = z.infer<typeof proxyFormSchema>;
 export type NetworkFormValues = z.infer<typeof networkFormSchema>;
 export type NavFormValues = z.infer<typeof navFormSchema>;

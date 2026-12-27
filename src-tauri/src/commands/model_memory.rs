@@ -5,7 +5,7 @@ use super::*;
 use std::collections::BTreeMap;
 
 #[path = "model_memory_gguf.rs"]
-mod gguf;
+pub(crate) mod gguf;
 #[path = "model_memory_kv.rs"]
 mod kv;
 #[path = "model_memory_local.rs"]

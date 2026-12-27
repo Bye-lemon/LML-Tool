@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// 插件来源类型：决定"最新版本"怎么取、能不能更新。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum PluginSourceKind {
     /// profile package.json 的 npm 依赖。
@@ -17,7 +17,7 @@ pub enum PluginSourceKind {
 }
 
 /// 一行的状态判定。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum PluginUpdateState {
     Outdated,
@@ -33,7 +33,7 @@ pub enum PluginUpdateState {
 }
 
 /// 一行插件的静态信息。
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginRowDto {
     pub name: String,
@@ -49,7 +49,7 @@ pub struct PluginRowDto {
 }
 
 /// 清单。
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginInventoryDto {
     pub profile: String,
@@ -61,7 +61,7 @@ pub struct PluginInventoryDto {
 }
 
 /// 预演中单个插件的变化。
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginChangeDto {
     pub name: String,
@@ -75,7 +75,7 @@ pub struct PluginChangeDto {
 }
 
 /// 安装前后需要停、起或校验的进程。
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeProcessDto {
     pub name: String,
@@ -91,7 +91,7 @@ pub struct RuntimeProcessDto {
 }
 
 /// 系统前置检查。
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemCheckDto {
     pub node_version: String,
@@ -102,7 +102,7 @@ pub struct SystemCheckDto {
 }
 
 /// 预演计划。
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginPlanDto {
     pub profile: String,
@@ -120,7 +120,7 @@ pub struct PluginPlanDto {
 }
 
 /// 某个插件的可选版本，供安装前下拉选择。
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginVersionDto {
     pub version: String,
@@ -136,7 +136,7 @@ pub struct PluginVersionDto {
 }
 
 /// 回滚点。
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RollbackCheckpointDto {
     pub id: String,
@@ -145,7 +145,7 @@ pub struct RollbackCheckpointDto {
 }
 
 /// 安装过程中推给页面的进度事件。
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginRunEvent {
     /// phase / log / done
@@ -158,7 +158,7 @@ pub struct PluginRunEvent {
 }
 
 /// 一次安装的结果。
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginRunDto {
     pub ok: bool,

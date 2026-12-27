@@ -12,6 +12,12 @@ use crate::toolchain::{
 pub fn append_user_path_cmd(
     tool: String,
     confirm_token: String,
+) -> Result<PathAppendResultDto, crate::error::AppError> {
+    append_user_path_cmd_cmd_inner(tool, confirm_token).map_err(crate::error::AppError::Internal)
+}
+fn append_user_path_cmd_cmd_inner(
+    tool: String,
+    confirm_token: String,
 ) -> Result<PathAppendResultDto, String> {
     let res = toolchain::append_user_path_for_tool(&tool, Some(&confirm_token), false);
     match &res {
@@ -33,6 +39,12 @@ pub fn append_user_path_cmd(
 pub fn clean_user_path_cmd(
     mode: String,
     confirm_token: String,
+) -> Result<PathCleanResultDto, crate::error::AppError> {
+    clean_user_path_cmd_cmd_inner(mode, confirm_token).map_err(crate::error::AppError::Internal)
+}
+fn clean_user_path_cmd_cmd_inner(
+    mode: String,
+    confirm_token: String,
 ) -> Result<PathCleanResultDto, String> {
     let res = toolchain::clean_user_path(&mode, Some(&confirm_token), false);
     match &res {
@@ -52,7 +64,10 @@ pub fn clean_user_path_cmd(
 }
 
 #[tauri::command]
-pub fn reveal_path_in_explorer_cmd(raw: String) -> Result<(), String> {
+pub fn reveal_path_in_explorer_cmd(raw: String) -> Result<(), crate::error::AppError> {
+    reveal_path_in_explorer_cmd_cmd_inner(raw).map_err(crate::error::AppError::Internal)
+}
+fn reveal_path_in_explorer_cmd_cmd_inner(raw: String) -> Result<(), String> {
     let res = toolchain::reveal_path_in_explorer(&raw);
     match &res {
         Ok(()) => audit_command_ok("reveal_path_in_explorer", json!({ "raw": raw })),
@@ -62,40 +77,76 @@ pub fn reveal_path_in_explorer_cmd(raw: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn detect_dev_environment_cmd() -> Result<DevEnvironmentDto, String> {
+pub fn detect_dev_environment_cmd() -> Result<DevEnvironmentDto, crate::error::AppError> {
+    detect_dev_environment_cmd_cmd_inner().map_err(crate::error::AppError::Internal)
+}
+fn detect_dev_environment_cmd_cmd_inner() -> Result<DevEnvironmentDto, String> {
     Ok(toolchain::detect_dev_environment())
 }
 
 #[tauri::command]
-pub fn detect_node_ecosystem(project_dir: Option<String>) -> Result<NodeEcosystemDto, String> {
+pub fn detect_node_ecosystem(
+    project_dir: Option<String>,
+) -> Result<NodeEcosystemDto, crate::error::AppError> {
+    detect_node_ecosystem_cmd_inner(project_dir).map_err(crate::error::AppError::Internal)
+}
+fn detect_node_ecosystem_cmd_inner(
+    project_dir: Option<String>,
+) -> Result<NodeEcosystemDto, String> {
     let dir = project_dir.map(std::path::PathBuf::from);
     Ok(toolchain::detect_node_ecosystem(dir.as_deref()))
 }
 
 #[tauri::command]
-pub fn detect_python_ecosystem(project_dir: Option<String>) -> Result<PythonEcosystemDto, String> {
+pub fn detect_python_ecosystem(
+    project_dir: Option<String>,
+) -> Result<PythonEcosystemDto, crate::error::AppError> {
+    detect_python_ecosystem_cmd_inner(project_dir).map_err(crate::error::AppError::Internal)
+}
+fn detect_python_ecosystem_cmd_inner(
+    project_dir: Option<String>,
+) -> Result<PythonEcosystemDto, String> {
     let dir = project_dir.map(std::path::PathBuf::from);
     Ok(toolchain::detect_python_ecosystem(dir.as_deref()))
 }
 
 #[tauri::command]
-pub fn detect_bun_ecosystem(project_dir: Option<String>) -> Result<BunEcosystemDto, String> {
+pub fn detect_bun_ecosystem(
+    project_dir: Option<String>,
+) -> Result<BunEcosystemDto, crate::error::AppError> {
+    detect_bun_ecosystem_cmd_inner(project_dir).map_err(crate::error::AppError::Internal)
+}
+fn detect_bun_ecosystem_cmd_inner(project_dir: Option<String>) -> Result<BunEcosystemDto, String> {
     let dir = project_dir.map(std::path::PathBuf::from);
     Ok(toolchain::detect_bun_ecosystem(dir.as_deref()))
 }
 
 #[tauri::command]
-pub fn detect_git_ecosystem() -> Result<GitEcosystemDto, String> {
+pub fn detect_git_ecosystem() -> Result<GitEcosystemDto, crate::error::AppError> {
+    detect_git_ecosystem_cmd_inner().map_err(crate::error::AppError::Internal)
+}
+fn detect_git_ecosystem_cmd_inner() -> Result<GitEcosystemDto, String> {
     Ok(toolchain::detect_git_ecosystem())
 }
 
 #[tauri::command]
-pub fn get_install_confirm_token(tool: String) -> Result<String, String> {
+pub fn get_install_confirm_token(tool: String) -> Result<String, crate::error::AppError> {
+    get_install_confirm_token_cmd_inner(tool).map_err(crate::error::AppError::Internal)
+}
+fn get_install_confirm_token_cmd_inner(tool: String) -> Result<String, String> {
     Ok(generate_install_confirm_token(&tool))
 }
 
 #[tauri::command]
 pub async fn install_node_tool_cmd(
+    tool: String,
+    confirm_token: String,
+) -> Result<InstallResultDto, crate::error::AppError> {
+    install_node_tool_cmd_cmd_inner(tool, confirm_token)
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn install_node_tool_cmd_cmd_inner(
     tool: String,
     confirm_token: String,
 ) -> Result<InstallResultDto, String> {
@@ -111,6 +162,14 @@ pub async fn install_node_tool_cmd(
 pub async fn install_python_tool_cmd(
     tool: String,
     confirm_token: String,
+) -> Result<InstallResultDto, crate::error::AppError> {
+    install_python_tool_cmd_cmd_inner(tool, confirm_token)
+        .await
+        .map_err(crate::error::AppError::Internal)
+}
+async fn install_python_tool_cmd_cmd_inner(
+    tool: String,
+    confirm_token: String,
 ) -> Result<InstallResultDto, String> {
     let task_tool = tool.clone();
     let res =
@@ -121,19 +180,38 @@ pub async fn install_python_tool_cmd(
 }
 
 #[tauri::command]
-pub fn nvm_use_cmd(version: String, confirm_token: String) -> Result<InstallResultDto, String> {
+pub fn nvm_use_cmd(
+    version: String,
+    confirm_token: String,
+) -> Result<InstallResultDto, crate::error::AppError> {
+    nvm_use_cmd_cmd_inner(version, confirm_token).map_err(crate::error::AppError::Internal)
+}
+fn nvm_use_cmd_cmd_inner(
+    version: String,
+    confirm_token: String,
+) -> Result<InstallResultDto, String> {
     let res = nvm_use(&version, Some(&confirm_token), false);
     audit_install("toolchain_nvm_use", &format!("nvm-use-{version}"), &res);
     res
 }
 
 #[tauri::command]
-pub fn get_preferred_python_confirm_token(path: String) -> Result<String, String> {
+pub fn get_preferred_python_confirm_token(path: String) -> Result<String, crate::error::AppError> {
+    get_preferred_python_confirm_token_cmd_inner(path).map_err(crate::error::AppError::Internal)
+}
+fn get_preferred_python_confirm_token_cmd_inner(path: String) -> Result<String, String> {
     Ok(preferred_python_confirm_token(&path))
 }
 
 #[tauri::command]
 pub fn apply_preferred_python_cmd(
+    path: String,
+    confirm_token: String,
+) -> Result<PythonPathApplyResultDto, crate::error::AppError> {
+    apply_preferred_python_cmd_cmd_inner(path, confirm_token)
+        .map_err(crate::error::AppError::Internal)
+}
+fn apply_preferred_python_cmd_cmd_inner(
     path: String,
     confirm_token: String,
 ) -> Result<PythonPathApplyResultDto, String> {
@@ -154,7 +232,10 @@ pub fn apply_preferred_python_cmd(
 }
 
 #[tauri::command]
-pub fn get_nvm_status() -> Result<NvmStatusDto, String> {
+pub fn get_nvm_status() -> Result<NvmStatusDto, crate::error::AppError> {
+    get_nvm_status_cmd_inner().map_err(crate::error::AppError::Internal)
+}
+fn get_nvm_status_cmd_inner() -> Result<NvmStatusDto, String> {
     Ok(nvm_list_status())
 }
 

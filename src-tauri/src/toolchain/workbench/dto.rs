@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchInstance {
     pub path: String,
@@ -11,7 +11,7 @@ pub struct WorkbenchInstance {
     pub evidence: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchTool {
     pub id: String,
@@ -21,7 +21,7 @@ pub struct WorkbenchTool {
     pub instances: Vec<WorkbenchInstance>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchIssue {
     pub id: String,
@@ -32,7 +32,7 @@ pub struct WorkbenchIssue {
     pub action: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchFact {
     pub tool_id: String,
@@ -41,7 +41,7 @@ pub struct WorkbenchFact {
     pub status: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchInstallationCheck {
     pub package_id: String,
@@ -52,7 +52,7 @@ pub struct WorkbenchInstallationCheck {
     pub checked_at_ms: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchPath {
     pub index: usize,
@@ -61,7 +61,7 @@ pub struct WorkbenchPath {
     pub duplicate: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchScan {
     pub checked_at_ms: u64,
@@ -73,7 +73,7 @@ pub struct WorkbenchScan {
     pub path_entries: Vec<WorkbenchPath>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchActionRequest {
     pub tool: String,
@@ -83,7 +83,7 @@ pub struct WorkbenchActionRequest {
     pub scope: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchPlan {
     pub token: String,
@@ -96,7 +96,7 @@ pub struct WorkbenchPlan {
     pub expires_at_ms: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchOperation {
     pub id: String,
@@ -111,7 +111,7 @@ pub struct WorkbenchOperation {
     pub verification: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchSource {
     pub id: String,
@@ -124,7 +124,7 @@ pub struct WorkbenchSource {
     pub test_url: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchDownloadTest {
     pub url: String,
@@ -147,7 +147,7 @@ pub struct WorkbenchConfigPlan {
     pub expires_at_ms: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchSourceLayer {
     pub scope: String,
@@ -156,7 +156,7 @@ pub struct WorkbenchSourceLayer {
     pub after: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchSourceLayersPlan {
     pub token: String,
@@ -167,7 +167,7 @@ pub struct WorkbenchSourceLayersPlan {
     pub expires_at_ms: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchConfigBackup {
     pub id: String,
@@ -181,7 +181,7 @@ pub struct WorkbenchConfigBackup {
     pub batch: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchCustomSource {
     pub id: String,
@@ -193,7 +193,7 @@ pub struct WorkbenchCustomSource {
     pub revision: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchCustomSourceRequest {
     pub id: Option<String>,

@@ -1,3 +1,4 @@
+import { scheduleDebounced } from "@/lib/pacing";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, FileText, FolderOpen, KeyRound, RefreshCw, Save } from "@/components/ui/fluent-icons";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -89,8 +90,7 @@ export default function SshConfigPage() {
   // 输入先落到 text；解析与校验延后合并，避免大文件每次击键都重扫全文。
   useEffect(() => {
     if (analysisText === text) return;
-    const timer = window.setTimeout(() => setAnalysisText(text), 120);
-    return () => window.clearTimeout(timer);
+    return scheduleDebounced(() => setAnalysisText(text), 120);
   }, [analysisText, text]);
 
   const document = useMemo(() => parseSshConfig(analysisText), [analysisText]);

@@ -1,13 +1,14 @@
-import { invokeCommand as invoke } from "@/lib/command-error";
 import type { VectorCollection, VectorDataset, VectorRow } from "@/lib/nlp-vector-lab";
+import { commands as spectaCommands } from "@/lib/generated/specta-bindings";
+import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 
 type VectorPage = { collection: VectorCollection; rows: VectorRow[]; nextOffset: number | null; snapshot: string };
 
-export function listVectorCollections() {
-  return invoke<VectorCollection[]>("nlp_vector_list");
+export function listVectorCollections(): Promise<VectorCollection[]> {
+  return wrapSpecta(spectaCommands.nlpVectorList()) as Promise<VectorCollection[]>;
 }
 export function removeVectorCollection(id: string, expectedCount: number) {
-  return invoke<void>("nlp_vector_remove", { id, expectedCount });
+  return wrapSpectaVoid(spectaCommands.nlpVectorRemove(id, expectedCount));
 }
 /** Bound each IPC payload and stop requesting chunks when the view changes. */
 export async function readVectorPages(id: string, signal: AbortSignal): Promise<VectorDataset> {
@@ -17,7 +18,7 @@ export async function readVectorPages(id: string, signal: AbortSignal): Promise<
   const rows: VectorRow[] = [];
   for (;;) {
     signal.throwIfAborted();
-    const page: VectorPage = await invoke<VectorPage>("nlp_vector_page", { id, offset, snapshot });
+    const page = (await wrapSpecta(spectaCommands.nlpVectorPage(id, offset, snapshot))) as VectorPage;
     signal.throwIfAborted();
     if (
       !page ||

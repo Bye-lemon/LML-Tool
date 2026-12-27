@@ -6,7 +6,7 @@ import type { z } from "zod";
 import type { ConfigFormHandle } from "./types";
 
 export function useValidatedConfigFormRef<T extends FormValues>(
-  ref: Ref<ConfigFormHandle>,
+  ref: Ref<ConfigFormHandle> | undefined,
   form: FormModel<T>,
   schema: z.ZodType<T>,
   serialize: (data: T) => Record<string, unknown>,

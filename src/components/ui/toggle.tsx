@@ -28,10 +28,11 @@ type ToggleProps = Omit<React.ComponentProps<typeof UIToggle>, "className" | "ch
   className?: string;
   children?: React.ReactNode;
   asChild?: boolean;
+  ref?: React.Ref<HTMLButtonElement>;
 } & VariantProps<typeof toggleVariants>;
 
-const Toggle = React.forwardRef<HTMLButtonElement, ToggleProps>(
-  ({ className, variant, size, asChild = false, children, ...props }, ref) => (
+function Toggle({ className, variant, size, asChild = false, children, ref, ...props }: ToggleProps) {
+  return (
     <UIToggle
       ref={ref}
       className={cn(toggleVariants({ variant, size, className }))}
@@ -40,9 +41,7 @@ const Toggle = React.forwardRef<HTMLButtonElement, ToggleProps>(
     >
       {asChild ? undefined : children}
     </UIToggle>
-  ),
-);
-
-Toggle.displayName = "Toggle";
+  );
+}
 
 export { Toggle, toggleVariants };

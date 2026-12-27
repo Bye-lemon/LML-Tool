@@ -29,7 +29,7 @@ struct Repository {
 struct RepoFile {
     rfilename: String,
 }
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, specta::Type)]
 pub struct RepositoryInfo {
     pub revision: String,
     pub files: Vec<String>,

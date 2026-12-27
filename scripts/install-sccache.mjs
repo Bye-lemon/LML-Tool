@@ -3,11 +3,11 @@ import { platform } from "node:os";
 import { ensureCargoMirrorConfig } from "./ensure-cargo-mirror.mjs";
 
 function hasSccache() {
-  return spawnSync("sccache", ["--version"], { stdio: "pipe", shell: true }).status === 0;
+  return spawnSync("sccache", ["--version"], { stdio: "pipe" }).status === 0;
 }
 
 function run(command, args, options = {}) {
-  return spawnSync(command, args, { stdio: "inherit", shell: true, ...options });
+  return spawnSync(command, args, { stdio: "inherit", ...options });
 }
 
 if (hasSccache()) {

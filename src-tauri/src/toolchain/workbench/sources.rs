@@ -613,30 +613,13 @@ fn read_backup(id: &str) -> Result<Backup, String> {
     serde_json::from_str(&body).map_err(|e| format!("备份无效：{e}"))
 }
 pub(crate) fn atomic_write(path: &Path, body: &[u8]) -> Result<(), String> {
-    use std::io::Write;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     if std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
         return Err("目标是符号链接，请手动编辑其真实目标，未替换链接".into());
     }
-    let temp = path.with_file_name(format!(".lml-{}.tmp", token()));
-    let result = (|| {
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)
-            .map_err(|e| e.to_string())?;
-        file.write_all(body)
-            .and_then(|_| file.sync_all())
-            .map_err(|e| e.to_string())?;
-        drop(file);
-        std::fs::rename(&temp, path).map_err(|e| e.to_string())
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&temp);
-    }
-    result
+    crate::atomic_file::write(path, body)
 }
 fn write_value(backup: &Backup) -> Result<(), String> {
     if backup.scope == "env" {

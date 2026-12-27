@@ -37,7 +37,9 @@ type ToggleGroupMultipleProps = ToggleGroupBaseProps & {
   onValueChange?: (value: string[]) => void;
 };
 
-type ToggleGroupProps = ToggleGroupSingleProps | ToggleGroupMultipleProps;
+type ToggleGroupProps = (ToggleGroupSingleProps | ToggleGroupMultipleProps) & {
+  ref?: React.Ref<HTMLDivElement>;
+};
 
 function toValues(value: string | string[] | undefined) {
   if (value === undefined) return undefined;
@@ -45,85 +47,89 @@ function toValues(value: string | string[] | undefined) {
   return value ? [value] : [];
 }
 
-const ToggleGroup = React.forwardRef<HTMLDivElement, ToggleGroupProps>(
-  ({ className, variant, size, children, type, value, defaultValue, onValueChange, ...props }, ref) => {
-    const context: ToggleGroupContextValue = { variant, size, mode: type };
-    const content = <ToggleGroupContext.Provider value={context}>{children}</ToggleGroupContext.Provider>;
+function ToggleGroup({
+  className,
+  variant,
+  size,
+  children,
+  type,
+  value,
+  defaultValue,
+  onValueChange,
+  ref,
+  ...props
+}: ToggleGroupProps) {
+  const context: ToggleGroupContextValue = { variant, size, mode: type };
+  const content = <ToggleGroupContext.Provider value={context}>{children}</ToggleGroupContext.Provider>;
 
-    if (type === "multiple") {
-      return (
-        <UIToggleGroup
-          ref={ref}
-          multiple
-          value={toValues(value)}
-          defaultValue={toValues(defaultValue)}
-          onValueChange={(next) => (onValueChange as ((value: string[]) => void) | undefined)?.(next)}
-          className={cn("flex flex-wrap items-center gap-1", className)}
-          {...(props as React.ComponentProps<typeof UIToggleGroup>)}
-        >
-          {content}
-        </UIToggleGroup>
-      );
-    }
-
-    const singleValue = value as string | undefined;
-    const singleDefault = defaultValue as string | undefined;
+  if (type === "multiple") {
     return (
-      <SegmentedControl
+      <UIToggleGroup
         ref={ref}
-        value={singleValue === undefined ? undefined : singleValue || null}
-        defaultValue={singleDefault === undefined ? undefined : singleDefault || null}
-        onValueChange={(next) => (onValueChange as ((value: string) => void) | undefined)?.(next ?? "")}
+        multiple
+        value={toValues(value)}
+        defaultValue={toValues(defaultValue)}
+        onValueChange={(next) => (onValueChange as ((value: string[]) => void) | undefined)?.(next)}
         className={cn("flex flex-wrap items-center gap-1", className)}
-        {...(props as React.ComponentProps<typeof SegmentedControl>)}
+        {...(props as React.ComponentProps<typeof UIToggleGroup>)}
       >
         {content}
-      </SegmentedControl>
+      </UIToggleGroup>
     );
-  },
-);
+  }
 
-ToggleGroup.displayName = "ToggleGroup";
+  const singleValue = value as string | undefined;
+  const singleDefault = defaultValue as string | undefined;
+  return (
+    <SegmentedControl
+      ref={ref}
+      value={singleValue === undefined ? undefined : singleValue || null}
+      defaultValue={singleDefault === undefined ? undefined : singleDefault || null}
+      onValueChange={(next) => (onValueChange as ((value: string) => void) | undefined)?.(next ?? "")}
+      className={cn("flex flex-wrap items-center gap-1", className)}
+      {...(props as React.ComponentProps<typeof SegmentedControl>)}
+    >
+      {content}
+    </SegmentedControl>
+  );
+}
 
 type ToggleGroupItemProps = Omit<React.ComponentProps<typeof UIToggle>, "className" | "children"> & {
   className?: string;
   children?: React.ReactNode;
   value: string;
+  ref?: React.Ref<HTMLButtonElement>;
 } & VariantProps<typeof toggleVariants>;
 
-const ToggleGroupItem = React.forwardRef<HTMLButtonElement, ToggleGroupItemProps>(
-  ({ className, children, variant, size, value, ...props }, ref) => {
-    const context = React.useContext(ToggleGroupContext);
-    const classes = cn(
-      toggleVariants({
-        variant: context.variant || variant,
-        size: context.size || size,
-      }),
-      context.mode === "single" && "data-checked:bg-accent data-checked:text-accent-foreground",
-      className,
-    );
+function ToggleGroupItem({ className, children, variant, size, value, ref, ...props }: ToggleGroupItemProps) {
+  const context = React.useContext(ToggleGroupContext);
+  const classes = cn(
+    toggleVariants({
+      variant: context.variant || variant,
+      size: context.size || size,
+    }),
+    context.mode === "single" && "data-checked:bg-accent data-checked:text-accent-foreground",
+    className,
+  );
 
-    if (context.mode === "single") {
-      return (
-        <SegmentedControlItem
-          ref={ref}
-          {...(props as React.ComponentProps<typeof SegmentedControlItem>)}
-          value={value}
-          className={classes}
-        >
-          {children}
-        </SegmentedControlItem>
-      );
-    }
-
+  if (context.mode === "single") {
     return (
-      <UIToggle ref={ref} value={value} className={classes} {...props}>
+      <SegmentedControlItem
+        ref={ref}
+        {...(props as React.ComponentProps<typeof SegmentedControlItem>)}
+        value={value}
+        className={classes}
+      >
         {children}
-      </UIToggle>
+      </SegmentedControlItem>
     );
-  },
-);
+  }
 
-ToggleGroupItem.displayName = "ToggleGroupItem";
+  return (
+    <UIToggle ref={ref} value={value} className={classes} {...props}>
+      {children}
+    </UIToggle>
+  );
+}
 
 export { ToggleGroup, ToggleGroupItem };
